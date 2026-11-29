@@ -504,5 +504,6 @@
       : cb({ ok: false, error: "Grading endpoint not wired yet." });
   }
 
-  global.IMQuiz = { practice: practice, quiz: quiz, renderQuestion: renderQuestion, setBank: function (ch, ids) { CH_BANK[ch] = ids; } };
+  global.IMQuiz = { practice: practice, quiz: quiz, renderQuestion: renderQuestion, setBank: function (ch, ids) { CH_BANK[ch] = ids; },
+    getBank: function (ch) { return (CH_BANK[ch] || []).slice(); } };
 })(this);

@@ -817,7 +817,7 @@
     }
   };
 
-  /* ===================== CHAPTER 8 — Costs of Taxation ================= */
+  /* ===================== CHAPTER 8 — Costs of Taxation (Mankiw-numbered courses; textbook curriculum files these under Ch 6-7) ================= */
 
   /* ---- deadweight loss of a tax (graphical numeric) --------------------- */
   GEN["tax_dwl"] = {
@@ -2521,6 +2521,278 @@
 
   /* ---- S1..S3: STATIC conceptual / written (no randomization) -----------
      These carry their own fixed content; the engine returns them as-is. */
+  /* ================= CHAPTER 8 (textbook) — CONSUMER CHOICE =================
+     Used by courses on the textbook-aligned curriculum (im_course.curriculum
+     'v2'), where Chapter 8 is Consumer Choice (the older Mankiw-numbered
+     courses keep Chapter 8 = Costs of Taxation). Ids start "cc8_" so they never
+     collide with the older ch8_ tax items. Sections follow textbook 8.1-8.6.
+     MIRRORED in the im-grade-quiz edge function — keep the rng calls identical. */
+
+  /* 8.1 budget line intercept */
+  GEN["cc8_budget_intercept"] = {
+    id: "cc8_budget_intercept", chapter: 8, kind: "numeric", render: "text",
+    difficulty: "easy", concept: "budget constraint", points: 1,
+    build: function (rng) {
+      var px = rng_pick(rng, [2, 3, 4, 5]);
+      var py = rng_pick(rng, [2, 3, 4, 6]);
+      var maxX = rng_int(rng, 4, 12);
+      var inc = px * maxX;
+      var askX = rng() < 0.5;
+      var ans = askX ? maxX : inc / py;
+      if (!askX && Math.abs(ans - Math.round(ans)) > 1e-9) { ans = maxX; askX = true; }
+      return {
+        prompt: "A student has $" + inc + " to spend on coffee (price $" + px + " a cup) and pastries (price $" + py +
+          " each). If she spends her whole budget on " + (askX ? "coffee" : "pastries") +
+          ", how many " + (askX ? "cups of coffee" : "pastries") + " can she buy?",
+        answer: ans, tolerance: 0.01,
+        rationale: "A budget-line intercept is income divided by that good's price: $" + inc + " / $" + (askX ? px : py) + " = " + ans + "."
+      };
+    }
+  };
+
+  /* 8.1 budget line slope = Px / Py (units of Y given up per unit of X) */
+  GEN["cc8_budget_slope"] = {
+    id: "cc8_budget_slope", chapter: 8, kind: "numeric", render: "text",
+    difficulty: "med", concept: "budget line slope", points: 1,
+    build: function (rng) {
+      var pair = rng_pick(rng, [[4, 2], [6, 2], [6, 3], [8, 4], [9, 3], [3, 6], [2, 4], [10, 4]]);
+      var px = pair[0], py = pair[1];
+      var inc = px * py * rng_int(rng, 2, 4);
+      var ans = px / py;
+      return {
+        prompt: "Income is $" + inc + ", movie tickets (good X) cost $" + px + " and books (good Y) cost $" + py +
+          ". Along the budget line, how many books must be given up to buy one more movie ticket?",
+        answer: ans, tolerance: 0.01,
+        rationale: "The budget line's slope is −Px/Py = −" + px + "/" + py + ", so each extra ticket costs " + ans + " books."
+      };
+    }
+  };
+
+  /* 8.1 affordable / exactly on the line / unaffordable */
+  GEN["cc8_budget_affordable"] = {
+    id: "cc8_budget_affordable", chapter: 8, kind: "mc", render: "text",
+    difficulty: "med", concept: "affordable bundles", points: 1,
+    build: function (rng) {
+      var px = rng_pick(rng, [2, 3, 4]);
+      var py = rng_pick(rng, [1, 2, 5]);
+      var inc = rng_pick(rng, [30, 40, 60]);
+      var kind = rng_int(rng, 0, 2);            /* 0 inside, 1 on the line, 2 outside */
+      var x = rng_int(rng, 1, Math.floor(inc / px) - 1);
+      var rest = inc - px * x;
+      var y = Math.floor(rest / py);
+      if (kind === 0) { y = Math.max(0, y - rng_int(rng, 1, 3)); }
+      if (kind === 2) { y = y + rng_int(rng, 1, 3); }
+      var cost = px * x + py * y;
+      var correct = cost < inc ? 0 : (cost === inc ? 1 : 2);
+      var opts = ["Affordable, with money left over (inside the budget line)",
+                  "Affordable, spending exactly the whole budget (on the budget line)",
+                  "Not affordable (outside the budget line)",
+                  "Cannot tell without knowing her preferences"];
+      var sh = shuffleWithAnswer(rng, opts, correct);
+      return {
+        prompt: "With $" + inc + " to spend, apples cost $" + px + " a pound and bread $" + py + " a loaf. Is a bundle of " +
+          x + " pounds of apples and " + y + " loaves of bread affordable?",
+        options: sh.options, answer: sh.correctIndex,
+        rationale: "Cost = " + px + "×" + x + " + " + py + "×" + y + " = $" + cost + " versus income $" + inc + "."
+      };
+    }
+  };
+
+  /* 8.1 how the budget line moves */
+  GEN["cc8_budget_shift"] = {
+    id: "cc8_budget_shift", chapter: 8, kind: "mc", render: "text",
+    difficulty: "med", concept: "budget line shifts", points: 1,
+    build: function (rng) {
+      var cases = [
+        ["Her income rises", 0], ["Her income falls", 1],
+        ["The price of coffee (on the horizontal axis) falls", 2],
+        ["The price of coffee (on the horizontal axis) rises", 3],
+        ["Both prices and her income double", 4]
+      ];
+      var c = rng_pick(rng, cases);
+      var opts = ["The line shifts outward, parallel to the old one",
+                  "The line shifts inward, parallel to the old one",
+                  "The line pivots outward along the coffee axis; the pastry intercept stays put",
+                  "The line pivots inward along the coffee axis; the pastry intercept stays put",
+                  "The line does not move"];
+      var sh = shuffleWithAnswer(rng, opts, c[1]);
+      return {
+        prompt: "A consumer buys coffee (horizontal axis) and pastries (vertical axis). " + c[0] + ", everything else unchanged. What happens to her budget line?",
+        options: sh.options, answer: sh.correctIndex,
+        rationale: "An income change moves the line in parallel (the price ratio is unchanged); a change in one price pivots the line around the other good's intercept; doubling all prices and income changes nothing real."
+      };
+    }
+  };
+
+  /* 8.1 budget line, GRAPHICAL: read an intercept, back out a price */
+  GEN["cc8_budget_graph"] = {
+    id: "cc8_budget_graph", chapter: 8, kind: "numeric", render: "graphical",
+    difficulty: "med", concept: "budget line (graph)", points: 2,
+    build: function (rng) {
+      var maxX = rng_pick(rng, [4, 5, 6, 8, 10]);
+      var maxY = rng_pick(rng, [4, 6, 8, 12]);
+      var inc = rng_pick(rng, [24, 40, 48, 60, 120]);
+      while ((inc % maxX) || (inc % maxY)) { inc += 2; }
+      var askX = rng() < 0.5;
+      return {
+        prompt: "The graph shows a consumer's budget line for movies (horizontal axis) and concert tickets (vertical axis). Her income is $" +
+          inc + ". What is the price of " + (askX ? "a movie" : "a concert ticket") + "?",
+        diagramSpec: { type: "ppf", xmax: maxX, ymax: maxY, bow: 0, xlab: "Movies", ylab: "Concert tickets",
+                       frontierLabel: "Budget line",
+                       points: [{ x: maxX, y: 0, label: "" }, { x: 0, y: maxY, label: "" }] },
+        answer: askX ? inc / maxX : inc / maxY, tolerance: 0.01,
+        rationale: "Each intercept is income divided by that good's price, so price = income / intercept: $" + inc + " / " +
+          (askX ? maxX : maxY) + " = $" + (askX ? inc / maxX : inc / maxY) + "."
+      };
+    }
+  };
+
+  /* 8.2 marginal utility from a total-utility schedule */
+  GEN["cc8_mu_from_tu"] = {
+    id: "cc8_mu_from_tu", chapter: 8, kind: "numeric", render: "text",
+    difficulty: "easy", concept: "marginal utility", points: 1,
+    build: function (rng) {
+      var mu1 = rng_int(rng, 24, 36), drop = rng_int(rng, 3, 5);
+      var tu = [], t = 0, k;
+      for (k = 0; k < 5; k++) { t += mu1 - k * drop; tu.push(t); }
+      var n = rng_int(rng, 2, 5);
+      return {
+        prompt: "Total utility from slices of pizza is: 1 slice = " + tu[0] + ", 2 = " + tu[1] + ", 3 = " + tu[2] +
+          ", 4 = " + tu[3] + ", 5 = " + tu[4] + " utils. What is the marginal utility of slice number " + n + "?",
+        answer: tu[n - 1] - tu[n - 2], tolerance: 0.01,
+        rationale: "Marginal utility is the change in total utility: " + tu[n - 1] + " − " + tu[n - 2] + " = " + (tu[n - 1] - tu[n - 2]) + " utils."
+      };
+    }
+  };
+
+  /* 8.3 marginal utility per dollar */
+  GEN["cc8_mu_per_dollar"] = {
+    id: "cc8_mu_per_dollar", chapter: 8, kind: "numeric", render: "text",
+    difficulty: "easy", concept: "utility per dollar", points: 1,
+    build: function (rng) {
+      var p = rng_pick(rng, [2, 3, 4, 5]);
+      var per = rng_int(rng, 3, 9);
+      return {
+        prompt: "The next sandwich would give a consumer " + (p * per) + " utils and costs $" + p + ". What is its marginal utility per dollar?",
+        answer: per, tolerance: 0.01,
+        rationale: "MU/P = " + (p * per) + " / " + p + " = " + per + " utils per dollar."
+      };
+    }
+  };
+
+  /* 8.3 equimarginal rule: which way to reallocate */
+  GEN["cc8_equimarginal_shift"] = {
+    id: "cc8_equimarginal_shift", chapter: 8, kind: "mc", render: "text",
+    difficulty: "med", concept: "equimarginal rule", points: 2,
+    build: function (rng) {
+      var px = rng_pick(rng, [2, 3, 4]), py = rng_pick(rng, [1, 2, 5]);
+      var a = rng_int(rng, 3, 8), b = rng_int(rng, 3, 8);
+      if (rng() < 0.25) { b = a; }
+      var mux = a * px, muy = b * py;
+      var correct = a > b ? 0 : (a < b ? 1 : 2);
+      var opts = ["Spend more on tea and less on muffins",
+                  "Spend more on muffins and less on tea",
+                  "Nothing — she is already at her best bundle",
+                  "Spend more on both goods"];
+      var sh = shuffleWithAnswer(rng, opts, correct);
+      return {
+        prompt: "A shopper spends her whole budget. Her last cup of tea (price $" + px + ") gave " + mux +
+          " utils and her last muffin (price $" + py + ") gave " + muy + " utils. To raise her total utility with the same budget she should:",
+        options: sh.options, answer: sh.correctIndex,
+        rationale: "Compare utility per dollar: tea " + mux + "/" + px + " = " + a + ", muffins " + muy + "/" + py + " = " + b +
+          ". Shift spending toward the good with more utility per dollar until the two are equal."
+      };
+    }
+  };
+
+  /* 8.3 optimal bundle from marginal-utility schedules (greedy = equimarginal) */
+  GEN["cc8_optimal_bundle"] = {
+    id: "cc8_optimal_bundle", chapter: 8, kind: "numeric", render: "text",
+    difficulty: "hard", concept: "optimal bundle", points: 3,
+    build: function (rng) {
+      var px = rng_pick(rng, [1, 2, 3]), py = rng_pick(rng, [2, 3, 4]);
+      var xs = rng_int(rng, 2, 4), ys = rng_int(rng, 2, 4);
+      var k = rng_int(rng, 4, 6);
+      var mx = [], my = [], i;
+      for (i = 1; i <= 5; i++) { mx.push(px * (k + (xs - i))); my.push(py * (k + (ys - i))); }
+      var inc = px * xs + py * ys;
+      var askX = rng() < 0.5;
+      return {
+        prompt: "Jordan has $" + inc + " for juice ($" + px + " a bottle) and granola bars ($" + py +
+          " each). Marginal utility of bottles 1–5 of juice: " + mx.join(", ") + ". Marginal utility of granola bars 1–5: " +
+          my.join(", ") + ". How many " + (askX ? "bottles of juice" : "granola bars") + " maximize his total utility?",
+        answer: askX ? xs : ys, tolerance: 0.01,
+        rationale: "Buy the next unit wherever MU per dollar is highest until the $" + inc + " is spent. That stops at " + xs +
+          " juice and " + ys + " bars, where MU/P is " + k + " for both (equimarginal rule) and $" + px + "×" + xs + " + $" + py + "×" + ys + " = $" + inc + "."
+      };
+    }
+  };
+
+  /* 8.4 marginal rate of substitution */
+  GEN["cc8_mrs_value"] = {
+    id: "cc8_mrs_value", chapter: 8, kind: "numeric", render: "text",
+    difficulty: "med", concept: "marginal rate of substitution", points: 1,
+    build: function (rng) {
+      var muy = rng_pick(rng, [2, 3, 4, 5]);
+      var ratio = rng_pick(rng, [1.5, 2, 3, 4]);
+      var mux = muy * ratio;
+      return {
+        prompt: "At her current bundle, one more song download (good X) adds " + mux + " utils and one more streamed movie (good Y) adds " +
+          muy + " utils. What is her marginal rate of substitution (movies she would give up for one more song)?",
+        answer: ratio, tolerance: 0.01,
+        rationale: "MRS = MUx / MUy = " + mux + " / " + muy + " = " + ratio + "."
+      };
+    }
+  };
+
+  /* 8.4 tangency test: MRS vs price ratio */
+  GEN["cc8_tangency_check"] = {
+    id: "cc8_tangency_check", chapter: 8, kind: "mc", render: "text",
+    difficulty: "hard", concept: "optimum: MRS = Px/Py", points: 2,
+    build: function (rng) {
+      var mrs = rng_pick(rng, [1, 2, 3, 4]);
+      var pr = rng_pick(rng, [1, 2, 3, 4]);
+      var py = rng_pick(rng, [2, 3, 5]);
+      var correct = mrs > pr ? 0 : (mrs < pr ? 1 : 2);
+      var opts = ["Buy more X and less Y — X is worth more to her than it costs in the market",
+                  "Buy more Y and less X — X costs more in the market than it is worth to her",
+                  "Stay put — the budget line is tangent to her indifference curve here",
+                  "Spend less in total"];
+      var sh = shuffleWithAnswer(rng, opts, correct);
+      return {
+        prompt: "On her budget line, a consumer's marginal rate of substitution is MRS = MUx/MUy = " + mrs +
+          ". Good X costs $" + (pr * py) + " and good Y costs $" + py + ". What should she do?",
+        options: sh.options, answer: sh.correctIndex,
+        rationale: "Compare MRS (" + mrs + ") with the price ratio Px/Py = " + (pr * py) + "/" + py + " = " + pr +
+          ". If MRS > Px/Py she values X above its market price and should buy more X; if MRS < Px/Py, more Y; equal means tangency."
+      };
+    }
+  };
+
+  /* 8.5 substitution vs income effect for a normal good */
+  GEN["cc8_effects_direction"] = {
+    id: "cc8_effects_direction", chapter: 8, kind: "mc", render: "text",
+    difficulty: "med", concept: "substitution and income effects", points: 1,
+    build: function (rng) {
+      var up = rng() < 0.5;
+      var good = rng_pick(rng, ["coffee", "movie tickets", "bus rides", "gasoline"]);
+      var opts = up
+        ? ["Both effects lead her to buy less " + good, "Both effects lead her to buy more " + good,
+           "The substitution effect lowers her purchases; the income effect raises them", "Neither effect changes her purchases"]
+        : ["Both effects lead her to buy more " + good, "Both effects lead her to buy less " + good,
+           "The substitution effect raises her purchases; the income effect lowers them", "Neither effect changes her purchases"];
+      var sh = shuffleWithAnswer(rng, opts, 0);
+      return {
+        prompt: "The price of " + good + " " + (up ? "rises" : "falls") + ". If " + good +
+          " is a normal good for this consumer, how do the substitution and income effects work?",
+        options: sh.options, answer: sh.correctIndex,
+        rationale: "A price " + (up ? "rise makes the good relatively dearer (substitution effect) and shrinks purchasing power (income effect)" :
+          "fall makes the good relatively cheaper (substitution effect) and raises purchasing power (income effect)") +
+          "; for a normal good both push quantity the same way, which is why demand slopes down."
+      };
+    }
+  };
+
   var STATIC = [
     {
       id: "ch4_law_demand_mc", chapter: 4, kind: "mc", render: "text",
@@ -4505,6 +4777,100 @@
       answer: null,
       rubric: "Full credit: (1) loss aversion = losses loom larger than equivalent gains; (2) endowment effect = valuing an owned item more than the same item unowned; (3) relation: the endowment effect follows from loss aversion (giving up an owned item feels like a loss); (4) a valid example (refusing to sell a stock at a loss, demanding high price to give up a mug, reluctance to switch defaults). Partial credit per element.",
       rationale: "Looking for both definitions, the loss-aversion-to-endowment-effect link, and a valid non-rational example." }
+    ,
+    /* ===== Chapter 8 (textbook curriculum) — Consumer Choice. Correct option first. ===== */
+    { id: "cc8_budget_def", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "budget constraint", points: 1,
+      prompt: "A consumer's budget constraint shows:",
+      options: ["every combination of goods she can afford with her income at current prices", "the combinations of goods that give her equal satisfaction", "the most she is willing to pay for each good", "how her satisfaction changes with each extra unit"], answer: 0,
+      rationale: "The budget constraint is the set of affordable bundles at given income and prices; its edge is the budget line." },
+    { id: "cc8_budget_slope_meaning", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "budget line slope", points: 1,
+      prompt: "The slope of the budget line (good X on the horizontal axis) equals:",
+      options: ["−Px/Py, the rate at which the market lets her trade Y for X", "−MUx/MUy, her personal trade-off between the goods", "income divided by the price of X", "the change in total utility from one more unit of X"], answer: 0,
+      rationale: "The budget line Px·x + Py·y = I has slope −Px/Py: the market's relative price." },
+    { id: "cc8_income_parallel", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "income and the budget line", points: 1,
+      prompt: "Why does a rise in income shift the budget line out parallel to itself?",
+      options: ["The price ratio (the slope) is unchanged, so both intercepts move out in proportion", "Higher income lowers the prices of both goods", "Higher income makes the consumer prefer more of both goods", "The line pivots because only one intercept changes"], answer: 0,
+      rationale: "Income changes the intercepts I/Px and I/Py but not the slope −Px/Py." },
+    { id: "cc8_price_pivot", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "price change and the budget line", points: 1,
+      prompt: "When only the price of good X falls, the budget line:",
+      options: ["pivots outward around the Y intercept", "shifts outward in parallel", "pivots outward around the X intercept", "does not move"], answer: 0,
+      rationale: "The most Y she can buy (I/Py) is unchanged, while I/Px rises, so the line swings out along the X axis." },
+    { id: "cc8_dmu_def", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "diminishing marginal utility", points: 1,
+      prompt: "Diminishing marginal utility means that:",
+      options: ["each additional unit of a good adds less satisfaction than the one before", "total utility falls as more is consumed", "the price of a good falls as more is bought", "consumers always buy fewer units when income rises"], answer: 0,
+      rationale: "Marginal utility, the extra satisfaction from one more unit, falls as consumption rises; total utility can still be rising." },
+    { id: "cc8_tu_vs_mu", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "total vs marginal utility", points: 1,
+      prompt: "While marginal utility is positive but falling, total utility is:",
+      options: ["still rising, but by smaller amounts", "falling", "constant", "negative"], answer: 0,
+      rationale: "Each unit still adds satisfaction (positive MU), just less than the last, so total utility rises at a slowing rate." },
+    { id: "cc8_equimarginal_rule", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "equimarginal rule", points: 1,
+      prompt: "A consumer maximizes total utility from a fixed budget when:",
+      options: ["the marginal utility per dollar is equal across all the goods she buys", "the marginal utility of every good is equal", "she buys equal quantities of every good", "total utility from every good is equal"], answer: 0,
+      rationale: "The equimarginal rule: MUx/Px = MUy/Py. Otherwise moving a dollar toward the higher-ratio good raises total utility." },
+    { id: "cc8_why_per_dollar", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "utility per dollar", points: 1,
+      prompt: "Why compare marginal utility PER DOLLAR rather than marginal utility alone?",
+      options: ["Goods have different prices, so a dollar buys different amounts of each", "Utility cannot be measured at all", "Prices do not affect what consumers choose", "Marginal utility is always the same across goods"], answer: 0,
+      rationale: "A good with high MU may still be a poor buy if it is expensive; MU/P measures satisfaction per dollar spent." },
+    { id: "cc8_ic_def", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "indifference curve", points: 1,
+      prompt: "An indifference curve shows:",
+      options: ["bundles of goods that give the consumer equal satisfaction", "bundles that cost the same amount", "how quantity demanded changes with price", "the most a consumer can afford"], answer: 0,
+      rationale: "Every point on one indifference curve yields the same satisfaction; the budget line, not the curve, shows cost." },
+    { id: "cc8_ic_higher", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "indifference map", points: 1,
+      prompt: "On an indifference map, curves farther from the origin are:",
+      options: ["preferred, because they contain more of both goods", "less preferred, because they cost more", "equally preferred to curves nearer the origin", "always unaffordable"], answer: 0,
+      rationale: "More of both goods is better, so higher curves represent higher satisfaction." },
+    { id: "cc8_ic_no_cross", chapter: 8, kind: "mc", render: "text", difficulty: "hard", concept: "properties of indifference curves", points: 2,
+      prompt: "Two indifference curves of the same consumer cannot cross because:",
+      options: ["the crossing bundle would have to give two different levels of satisfaction at once", "budget lines cannot cross", "prices would have to be negative", "marginal utility would become zero"], answer: 0,
+      rationale: "Each curve is one satisfaction level; a shared bundle would make two different levels equal, a contradiction." },
+    { id: "cc8_ic_bowed", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "diminishing MRS", points: 1,
+      prompt: "Indifference curves bow inward toward the origin because:",
+      options: ["the marginal rate of substitution diminishes: the more X she has, the less Y she will give up for another unit", "prices fall as she buys more", "her income rises along the curve", "the budget line is curved"], answer: 0,
+      rationale: "A diminishing MRS makes the curve flatter as you move right, which is the bowed-in shape." },
+    { id: "cc8_mrs_def", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "marginal rate of substitution", points: 1,
+      prompt: "The marginal rate of substitution between X and Y is:",
+      options: ["the amount of Y a consumer will give up for one more X while staying equally satisfied", "the ratio of the prices of X and Y", "the extra utility from one more unit of X", "the rate at which income rises"], answer: 0,
+      rationale: "MRS is the slope of the indifference curve and equals MUx/MUy." },
+    { id: "cc8_tangency_rule", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "optimum: MRS = Px/Py", points: 1,
+      prompt: "At the consumer's optimal bundle:",
+      options: ["the budget line is tangent to the highest reachable indifference curve, so MRS = Px/Py", "the budget line crosses an indifference curve twice", "the consumer has money left over", "MRS is as large as possible"], answer: 0,
+      rationale: "Tangency means the personal trade-off (MRS) equals the market trade-off (Px/Py); the same condition as MUx/Px = MUy/Py." },
+    { id: "cc8_two_routes", chapter: 8, kind: "mc", render: "text", difficulty: "hard", concept: "equimarginal rule and tangency", points: 2,
+      prompt: "Why do the equimarginal rule and the indifference-curve tangency pick the same bundle?",
+      options: ["MRS = MUx/MUy, so MRS = Px/Py rearranges to MUx/Px = MUy/Py", "Both assume utility can be measured in utils", "Both ignore prices", "They do not; they usually give different answers"], answer: 0,
+      rationale: "Substituting MRS = MUx/MUy into MRS = Px/Py and rearranging gives the equimarginal rule." },
+    { id: "cc8_substitution_effect", chapter: 8, kind: "mc", render: "text", difficulty: "easy", concept: "substitution effect", points: 1,
+      prompt: "When the price of coffee falls, the substitution effect is the increase in coffee bought because:",
+      options: ["coffee is now cheaper relative to other goods", "the consumer's income has risen", "coffee has become an inferior good", "her preferences have changed"], answer: 0,
+      rationale: "The substitution effect is the response to the change in relative prices, holding satisfaction constant." },
+    { id: "cc8_income_effect", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "income effect", points: 1,
+      prompt: "When the price of a good falls, the income effect refers to:",
+      options: ["the change in purchases because the same income now buys more (higher purchasing power)", "the rise in the consumer's paycheck", "the shift to other goods that are now relatively dearer", "the fall in the good's marginal utility"], answer: 0,
+      rationale: "A lower price raises real purchasing power, as though income had risen; for a normal good she buys more." },
+    { id: "cc8_law_of_demand", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "deriving demand", points: 1,
+      prompt: "For a normal good, consumer theory explains the downward-sloping demand curve because, after a price fall:",
+      options: ["the substitution and income effects both increase quantity demanded", "the substitution effect raises and the income effect lowers quantity demanded", "only the income effect matters", "marginal utility rises"], answer: 0,
+      rationale: "Both effects point the same way for a normal good, so a lower price means a larger quantity demanded." },
+    { id: "cc8_price_consumption_path", chapter: 8, kind: "mc", render: "text", difficulty: "hard", concept: "price-consumption path", points: 2,
+      prompt: "Lowering the price of coffee step by step pivots the budget line and traces the optimal bundles (the price-consumption path). Plotting each price against the optimal coffee quantity gives:",
+      options: ["the consumer's demand curve for coffee", "her indifference curve", "her budget line", "the supply curve of coffee"], answer: 0,
+      rationale: "Each price has a tangency and an optimal quantity; price-quantity pairs from those tangencies form the demand curve." },
+    { id: "cc8_diamond_water", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "diamond-water paradox", points: 1,
+      prompt: "Water is essential but cheap, while diamonds are inessential but expensive, because:",
+      options: ["price reflects marginal utility, and water is so plentiful that one more glass adds little", "price reflects total utility", "diamonds have higher total utility than water", "water has no utility"], answer: 0,
+      rationale: "Water's total utility is huge but its marginal utility is tiny; scarce diamonds have high marginal utility." },
+    { id: "cc8_diamond_surplus", chapter: 8, kind: "mc", render: "text", difficulty: "hard", concept: "total utility and consumer surplus", points: 2,
+      prompt: "The large gap between water's total value to us and the small amount we pay for it is:",
+      options: ["consumer surplus", "deadweight loss", "producer surplus", "a budget deficit"], answer: 0,
+      rationale: "Benefit enjoyed beyond what is paid is consumer surplus (Chapter 7)." },
+    { id: "cc8_utility_as_if", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "the model's assumptions", points: 1,
+      prompt: "Economists treat 'utility' as:",
+      options: ["a modeling device: people act as if they compared satisfaction per dollar, on average", "a precise measure of happiness people report at the register", "the price of a good", "a measure of income"], answer: 0,
+      rationale: "Utility is an as-if device; no one computes utils, but on average choices behave as the model predicts." },
+    { id: "cc8_equimarginal_general", chapter: 8, kind: "mc", render: "text", difficulty: "med", concept: "equalize at the margin", points: 1,
+      prompt: "A student has a fixed number of study hours for five courses. The equimarginal rule says to allocate them so that:",
+      options: ["the last hour spent on each course raises her grades by the same amount", "each course gets the same number of hours", "all hours go to the hardest course", "she studies until total grade points are equal in every course"], answer: 0,
+      rationale: "Any scarce resource is best allocated so its last unit yields the same marginal return in every use." }
   ];
 
   /* ---- public API ------------------------------------------------------- */

@@ -1,5 +1,8 @@
-# Supabase CLI settings, used by the GitHub Action that deploys im-grade-attempt.
+# Supabase CLI settings, used by the GitHub Actions that deploy im-grade-attempt and im-grade-quiz.
 project_id = "microeconomics"
 
 [functions.im-grade-attempt]
+verify_jwt = false
+
+[functions.im-grade-quiz]
 verify_jwt = false

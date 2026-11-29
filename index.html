@@ -544,10 +544,10 @@
 <script src="mn-proctor.js?v=cam1"></script>
 <script src="px-proctor.js?v=px4"></script>
 <script src="im-diagrams.js?v=grid1"></script>
-<script src="im-generators.js?v=ch13fix"></script>
+<script src="im-generators.js?v=cc8"></script>
 <script src="im-econ160.js?v=finalfigs3"></script>
 <script src="mn-submit.js?v=retry1"></script>
-<script src="im-quiz.js?v=ch13fix"></script>
+<script src="im-quiz.js?v=cc8"></script>
 <script src="im-backend.js?v=retry1"></script>
 <script src="sheetwise-core.js?v=sw5"></script>
 <script src="sw-portal.js?v=sw9"></script>
@@ -557,7 +557,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-11-retakes1-px';
+var SA_BUILD = 'intro-micro-portal-2026-11-curriculum-v2';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -11143,6 +11143,7 @@ sb.auth.onAuthStateChange(function(event, session){
 });
 try { console.log('%cIntro Micro build: ' + SA_BUILD + ' | tree renderer present: ' + (typeof renderTreeFigure !== 'undefined') + ' | matrix renderer present: ' + (typeof renderMatrixFigure !== 'undefined'), 'color:#7c6df2;font-weight:bold'); } catch(e){}
 </script>
+<script src="im-curriculum.js?v=1"></script>
 <script src="macronations-enhance.js?v=20261101c" defer></script>
 </body>
 </html>

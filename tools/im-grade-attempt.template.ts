@@ -820,11 +820,15 @@ Deno.serve(async (req: Request) => {
       // deno-lint-ignore no-explicit-any
       const chapterOfGen: any = {};
       if (genIds.length) {
+        // textbook-curriculum (v2) courses number chapters differently (Ch 8 = Consumer Choice)
+        const { data: crs } = await db.from("im_course").select("curriculum").eq("id", courseId).maybeSingle();
+        const v2 = !!(crs && crs.curriculum === "v2");
         const { data: bank } = await db
-          .from("im_assessment_item").select("generator_id, chapter").in("generator_id", genIds);
+          .from("im_assessment_item").select("generator_id, chapter, chapter_v2").in("generator_id", genIds);
         for (const b of (bank || [])) {
-          if (b.generator_id != null && b.chapter != null && chapterOfGen[b.generator_id] === undefined) {
-            chapterOfGen[b.generator_id] = Number(b.chapter);
+          const ch = v2 ? b.chapter_v2 : b.chapter;
+          if (b.generator_id != null && ch != null && chapterOfGen[b.generator_id] === undefined) {
+            chapterOfGen[b.generator_id] = Number(ch);
           }
         }
       }
@@ -963,18 +967,21 @@ Deno.serve(async (req: Request) => {
 
       const { data: atts, error: ae } = await db
         .from("im_exam_attempt")
-        .select("id, item_id, generator_id, seed, submitted_value, is_correct, points_earned, graded_at, original_points, regraded_by, regraded_at, regrade_note, im_assessment_item(chapter, points)")
+        .select("id, item_id, generator_id, seed, submitted_value, is_correct, points_earned, graded_at, original_points, regraded_by, regraded_at, regrade_note, im_assessment_item(chapter, chapter_v2, points)")
         .eq("course_id", courseId).eq("student_id", targetStudent)
         .is("exam_id", null)
         .not("graded_at", "is", null)
         .order("created_at");
       if (ae) return json({ error: ae.message }, 400);
 
+      const { data: crsW } = await db.from("im_course").select("curriculum").eq("id", courseId).maybeSingle();
+      const v2W = !!(crsW && crsW.curriculum === "v2");
       // deno-lint-ignore no-explicit-any
       const items: any[] = [];
       for (const a of (atts || [])) {
         // deno-lint-ignore no-explicit-any
         const bank: any = a.im_assessment_item || {};
+        if (v2W && bank.chapter_v2 !== undefined) bank.chapter = bank.chapter_v2;
         if (chapter !== null && Number(bank.chapter) !== chapter) continue;
         // deno-lint-ignore no-explicit-any
         let q: any = null;
