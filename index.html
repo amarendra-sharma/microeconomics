@@ -542,7 +542,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="mn-proctor.js?v=cam1"></script>
-<script src="px-proctor.js?v=pilot3"></script>
+<script src="px-proctor.js?v=px4"></script>
 <script src="im-diagrams.js?v=grid1"></script>
 <script src="im-generators.js?v=ch13fix"></script>
 <script src="im-econ160.js?v=finalfigs3"></script>
@@ -557,7 +557,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-11-retakes1';
+var SA_BUILD = 'intro-micro-portal-2026-11-retakes1-px';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -569,8 +569,11 @@ if(typeof MNProctor!=='undefined'){
 // ---------------------------------------------------------------------------
 // MacroNations Proctor PILOT (px-proctor.js): the server keeps the record, runs
 // the clock, decides auto-submit, and checks for AI agents. ONLY the courses in
-// PX_PILOT_COURSES use it; every other course keeps mn-proctor.js exactly as
-// before. To switch the pilot off, empty the list.
+// courses whose im_course.proctor_engine is 'px' (every course created from
+// 2026-11-28 on, plus Econ 160-01 and Test Course 1) use it, for exams AND graded
+// chapter quizzes; older courses (ECON 160-B1/B2 ...) keep mn-proctor.js exactly
+// as before. PX_PILOT_COURSES forces courses on; set a course's proctor_engine
+// back to 'mn' to switch it off.
 // ---------------------------------------------------------------------------
 var PX_TENANT = '63385909-4712-4750-904a-63dfa80f23f0';
 var PX_PILOT_COURSES = ['96b76b37-b732-4112-b16b-f08447a8eb82'];   // Test Course 1
@@ -581,7 +584,22 @@ if (typeof MNProctor !== 'undefined' && typeof PXProctor !== 'undefined') {
     function courseOf(cfg) {
       return (cfg && cfg.course_id) || State.payCourseId || State.selfCourseId || State.currentCourseId || null;
     }
-    function isPilot(cfg) { var c = courseOf(cfg); return !!c && PX_PILOT_COURSES.indexOf(String(c)) !== -1; }
+    // Which proctoring each course uses (im_course.proctor_engine), loaded after sign-in.
+    // Until it is known, a course keeps the original proctoring.
+    var engine = {};
+    function loadEngines() {
+      try {
+        sb.from('im_course').select('id,proctor_engine').then(function (r) {
+          if (r && !r.error && r.data) { r.data.forEach(function (c) { engine[c.id] = c.proctor_engine; }); }
+        }, function () {});
+      } catch (e) { /* ignore */ }
+    }
+    loadEngines();
+    try { sb.auth.onAuthStateChange(function (ev) { if (ev === 'SIGNED_IN' || ev === 'INITIAL_SESSION') { loadEngines(); } }); } catch (e) { /* ignore */ }
+    function isPilot(cfg) {
+      var c = courseOf(cfg); if (!c) { return false; }
+      return PX_PILOT_COURSES.indexOf(String(c)) !== -1 || engine[String(c)] === 'px';
+    }
     function clickSubmit() {
       var area = $('practiceArea'); if (!area) { return; }
       var sub = null;
@@ -6672,6 +6690,7 @@ function openIntegrityLog(examId){
   m.innerHTML='<div class="modal" style="max-width:680px;"><h2>Exam integrity log</h2>'+
     '<p style="font-size:12.5px;color:var(--text-muted);">Soft-proctoring flags recorded during this exam (fullscreen exits, tab switches, blocked copy/paste, webcam). Treat these as a signal worth a closer look \u2014 not proof of misconduct.</p>'+
     '<div id="intgBody">'+loadingCard()+'</div>'+
+    '<p style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">Courses on the new proctoring (camera photos, AI-agent checks, decisions and appeals) are reviewed in <a href="px-review.html" target="_blank" rel="noopener" style="color:var(--violet);text-decoration:underline;">Proctoring review ↗</a>.</p>'+
     '<div class="inline-actions" style="justify-content:space-between;margin-top:12px;"><button class="btn btn-danger btn-sm" id="intgClear">Clear log + snapshots</button><button class="btn btn-ghost btn-sm" id="intgClose">Close</button></div></div>';
   document.body.appendChild(m);
   $('intgClose').addEventListener('click', function(){ document.body.removeChild(m); });
