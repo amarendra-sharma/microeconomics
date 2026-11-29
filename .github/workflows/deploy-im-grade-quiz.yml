@@ -20,5 +20,5 @@ jobs:
       - run: node tools/check_quiz_parity.js
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+                    version: 3.4.0
       - run: supabase functions deploy im-grade-quiz --project-ref "$PROJECT_REF" --no-verify-jwt --yes
