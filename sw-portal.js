@@ -78,7 +78,11 @@
   function shuffle(arr) { for (var i = arr.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = arr[i]; arr[i] = arr[j]; arr[j] = t; } return arr; }
   function chunk(arr, n) { var o = []; for (var i = 0; i < arr.length; i += n) { o.push(arr.slice(i, i + n)); } return o; }
   function say(id, text, kind) { var m = el(id); if (!m) { return; } m.style.display = text ? 'block' : 'none'; m.className = 'msg' + (kind ? ' ' + kind : ''); m.textContent = text || ''; }
-  function stripLetter(o) { return String(o == null ? '' : o).replace(/^[A-Z][\).]\s*/, ''); }
+  function stripLetter(o) {
+    // "A. text" -> "text"; an option that IS just a label ("A.", e.g. technique A) keeps the label instead of printing blank.
+    var t = String(o == null ? '' : o), r = t.replace(/^[A-Z][\).]\s*/, '');
+    return r ? r : t.replace(/[.)]\s*$/, '');
+  }
   function letter(i) { return String.fromCharCode(65 + i); }
   function letters(n) { var a = []; for (var i = 0; i < n; i++) { a.push(letter(i)); } return a; }
   function runSeq(list, fn) {
@@ -592,6 +596,14 @@
     '.sw-q .hint{font-family:Helvetica,Arial,sans-serif;font-size:9pt;color:#444}' +
     '.sw-sec{font:700 10pt Helvetica,Arial,sans-serif;border-bottom:1px solid #000;margin:14px 0 8px;padding-bottom:2px}' +
     '.sw-book .fig-svg{max-width:3.3in!important;margin:6px 0 6px 18px!important}.sw-book .fig-svg svg{width:100%!important;height:auto!important;max-height:2.6in}.sw-book *{color:#000}' +
+    /* print-layout v2: graphs sit beside their answer choices, tables print at a readable size, no portal background */
+    'body.sw-print::before,body.sw-print::after{display:none!important;content:none!important}' +
+    '.sw-book .sw-stem{margin:0}.sw-book .sw-body{margin:5px 0 0 18px}' +
+    '.sw-book .sw-body.side{display:flex;align-items:center}.sw-book .sw-body.side ol{flex:1 1 auto;margin:0 0 0 0.25in}' +
+    '.sw-book .sw-body .sw-fig{flex:0 0 auto;margin:0 0 4px}.sw-book .sw-body .sw-fig svg{display:block;width:100%!important;height:auto!important;max-height:none}' +
+    '.sw-book .sw-body.below ol{margin:4px 0 0}' +
+    '.sw-book .pm-wrap{margin:4px 0}' +
+    '.sw-run{background:#fff;padding:2px 0 0 8px}' +
     '.sw-book .pm-table td,.sw-book .pm-table th{border:1px solid #444!important;background:#fff!important;padding:3px 8px}';
 
   function openPrintWindow(title, note, build) {
@@ -662,6 +674,28 @@
     });
   }
 
+  /* Size a question's figure for paper. Graphs (matplotlib / diagram SVGs) print
+     3.3in wide with the answer choices beside them; tables print near their
+     natural size (never squeezed below readable type) with the choices underneath. */
+  function printFigure(fig) {
+    if (!fig || typeof renderFigure !== 'function') { return { html: '', side: false }; }
+    if (fig.type !== 'svg' || !fig.svg) { return { html: '<div class="sw-fig">' + renderFigure(fig) + '</div>', side: false }; }
+    var svg = fig.svg, head = svg.slice(0, 600);
+    var mw = /\swidth="([\d.]+)(pt|px)?"/.exec(head), mh = /\sheight="([\d.]+)(pt|px)?"/.exec(head);
+    var w = mw ? Number(mw[1]) : 0, ht = mh ? Number(mh[1]) : 0;
+    var isGraph = svg.indexOf('id="patch_2"') >= 0 || svg.indexOf('id="axes_1"') >= 0 || !w || !ht;
+    var inches;
+    if (isGraph) {
+      inches = 3.3;
+      if (w && ht && 3.3 * ht / w > 3.0) { inches = 3.0 * w / ht; }
+    } else {
+      inches = Math.min(7.0, Math.max(2.4, w / 96 * 0.92));
+      if (inches * ht / w > 4.6) { inches = 4.6 * w / ht; }
+    }
+    var side = isGraph || inches <= 3.6;
+    return { html: '<div class="sw-fig" style="width:' + inches.toFixed(2) + 'in">' + svg + '</div>', side: side };
+  }
+
   function bookletHTML(items, itemMap, o) {
     var b = ['<div class="sw-book">'];
     if (o.version) {
@@ -681,17 +715,20 @@
       var gen = genFor(row, it.seed);
       var prompt = gen && gen.prompt ? gen.prompt : (row.prompt || '');
       var fig = figureFor(gen);
-      b.push('<div class="sw-q"><span class="n">' + it.q + '.</span> ' + h(prompt));
-      if (fig && typeof renderFigure === 'function') { b.push(renderFigure(fig)); }
+      b.push('<div class="sw-q"><div class="sw-stem"><span class="n">' + it.q + '.</span> ' + h(prompt) + '</div>');
+      var pf = printFigure(fig);
       if (it.kind === 'mc') {
         var opts = (gen && gen.options) ? gen.options : (row.options || []);
         var perm = it.perm || null;
-        b.push('<ol>');
+        b.push('<div class="sw-body ' + (pf.side ? 'side' : 'below') + '">' + pf.html + '<ol>');
         for (var i = 0; i < opts.length; i++) { b.push('<li><b>' + letter(i) + '.</b> ' + h(stripLetter(opts[perm ? perm[i] : i])) + '</li>'); }
-        b.push('</ol>');
-      } else if (it.kind === 'yn') {
-        b.push('<div class="hint">Answer on the sheet: Y = yes, N = no.</div>');
+        b.push('</ol></div>');
       } else {
+        if (pf.html) { b.push('<div class="sw-body below">' + pf.html + '</div>'); }
+      }
+      if (it.kind === 'yn') {
+        b.push('<div class="hint">Answer on the sheet: Y = yes, N = no.</div>');
+      } else if (it.kind !== 'mc') {
         b.push('<div class="hint">Use \u2212 for negatives and . for decimals; round to 2 decimals.</div>');
       }
       b.push('</div>');
