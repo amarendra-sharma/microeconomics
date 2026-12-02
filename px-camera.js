@@ -9,7 +9,8 @@
  * plus small evidence files written straight to private storage:
  *   photo-<t>.jpg   every photo_interval_sec (default 45 s) and on every flag
  *   clip-<t>.webm   9-second clip on serious flags (max clips_per_session, 8)
- *   id-<t>.jpg      ID photo at check-in
+ *   id-<t>.jpg      ID photo at check-in (full camera resolution, student confirms it)
+ *   glasses-<t>.jpg glasses held up to the camera (smart-glasses check)
  *   room-<t>.webm   room scan at check-in (15 s)
  *   cam-/screen-<t>-<n>.webm   premium plan only: continuous low-res recording
  *
@@ -21,7 +22,7 @@
  * ==========================================================================*/
 var PXCamera = (function () {
   'use strict';
-  var VERSION = 'px-camera-2026-11-step4b';
+  var VERSION = 'px-camera-2026-12-idglasses';
   var MP_VER = '0.10.14';
   var MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VER;
   var FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
@@ -90,6 +91,39 @@ var PXCamera = (function () {
     return null;
   }
   function ext(mime) { return mime && mime.indexOf('mp4') !== -1 ? 'mp4' : 'webm'; }
+
+  // A sharp still for check-in (ID, glasses). Monitoring runs at 320x240, which is
+  // too small to read an ID, so the camera is asked for up to 1280x720 for this
+  // one shot and put back afterwards. Resolves { blob, w, h } (blob may be null).
+  function still() {
+    var tr = V && V.stream ? V.stream.getVideoTracks()[0] : null;
+    var small = { width: 320, height: 240 };
+    function grab() {
+      return new Promise(function (resolve) {
+        var w = V.video.videoWidth || 320, h = V.video.videoHeight || 240;
+        var c = document.createElement('canvas'); c.width = w; c.height = h;
+        try { c.getContext('2d').drawImage(V.video, 0, 0, w, h); } catch (e) { resolve({ blob: null, w: w, h: h }); return; }
+        c.toBlob(function (b) { resolve({ blob: b, w: w, h: h }); }, 'image/jpeg', 0.88);
+      });
+    }
+    function settle(minW, ms) {
+      return new Promise(function (resolve) {
+        var t0 = now();
+        (function poll() {
+          if (!V || !V.video) { resolve(); return; }
+          if ((V.video.videoWidth || 0) >= minW || now() - t0 > ms) { setTimeout(resolve, 250); return; }
+          setTimeout(poll, 100);
+        })();
+      });
+    }
+    var up = (tr && tr.applyConstraints)
+      ? tr.applyConstraints({ width: { ideal: 1280 }, height: { ideal: 720 } }).then(function () { return settle(641, 2000); }, function () {})
+      : Promise.resolve();
+    return up.then(function () { return ready(4000); }).then(grab).then(function (shot) {
+      if (tr && tr.applyConstraints) { tr.applyConstraints(small).then(null, function () {}); }
+      return shot;
+    });
+  }
 
   // Record a short clip from a stream; resolves with the stored name (or null).
   function recordClip(stream, ms, prefix) {
@@ -274,6 +308,8 @@ var PXCamera = (function () {
 
   function checkIn() {
     var needId = setting('id_check', true) !== false;
+    var needRules = setting('rules_ack', true) !== false;
+    var needGlasses = setting('glasses_check', true) !== false;
     var room = setting('room_scan', 'optional');          // 'required' | 'optional' | 'off'
     var premium = !!K.settings.premium_recording;
     return new Promise(function (resolve) {
@@ -306,16 +342,90 @@ var PXCamera = (function () {
           });
         });
       }
-      function idStep() {
-        if (!needId) { roomStep(); return; }
-        panel(step('Show your ID', 'Hold your student ID (or photo ID) next to your face so both are clearly visible, then take the photo.',
-                   btn('pxId', 'Take ID photo', true)));
-        on('pxId', function () {
-          var b = $('pxId'); if (b) { b.disabled = true; }
-          photo('id').then(function (name) { K.record('id_captured', { file: name }); roomStep(); });
+      // Take a sharp photo after a 3-second countdown, show it, and let the student
+      // retake it before it is saved. Upload failures are retried, never skipped silently.
+      function capture(o) {
+        function live() {
+          panel(step(o.title, o.text, btn('pxSnap', o.button, true) + (o.extra || '')));
+          if (o.wire) { o.wire(); }
+          on('pxSnap', function () {
+            var b = $('pxSnap'), n = 3;
+            if (b) { b.disabled = true; }
+            (function tick() {
+              if (n > 0) { if (b) { b.textContent = 'Hold still… ' + n; } n--; setTimeout(tick, 1000); return; }
+              if (b) { b.textContent = 'Taking photo…'; }
+              still().then(review);
+            })();
+          });
+        }
+        function review(shot) {
+          if (!shot || !shot.blob) { o.fail('could not capture'); return; }
+          var url = null; try { url = URL.createObjectURL(shot.blob); } catch (e) { url = null; }
+          panel('<div style="font-size:18px;font-weight:700;margin-bottom:6px;">Check the photo</div>' +
+            '<div style="font-size:13px;color:#b3a9d6;margin-bottom:12px;">' + o.check + '</div>' +
+            (url ? '<img src="' + url + '" alt="" style="max-width:100%;max-height:52vh;border-radius:10px;display:block;margin:0 auto 12px;">' : '') +
+            '<div id="pxSnapMsg" style="font-size:12px;color:#ffb4b4;min-height:16px;margin-bottom:6px;"></div>' +
+            btn('pxUse', 'Use this photo', true) + btn('pxRetake', 'Retake', false));
+          var tries = 0;
+          on('pxRetake', function () { if (url) { try { URL.revokeObjectURL(url); } catch (e) {} } live(); });
+          on('pxUse', function () {
+            var b = $('pxUse'), r = $('pxRetake'); if (b) { b.disabled = true; b.textContent = 'Saving…'; } if (r) { r.disabled = true; }
+            var name = o.prefix + '-' + stamp() + '.jpg';
+            upload(shot.blob, name).then(function (ok) {
+              if (ok) { if (url) { try { URL.revokeObjectURL(url); } catch (e) {} } K.record(o.event, { file: name, w: shot.w, h: shot.h }); o.next(); return; }
+              tries++;
+              var m = $('pxSnapMsg'); if (m) { m.textContent = 'The photo could not be saved. Check your internet connection and try again.'; }
+              if (b) { b.disabled = false; b.textContent = 'Try saving again'; } if (r) { r.disabled = false; }
+              if (tries >= 2 && !$('pxSnapSkip')) {
+                var sk = document.createElement('button'); sk.id = 'pxSnapSkip'; sk.textContent = 'Continue without it (your instructor is told)';
+                sk.style.cssText = 'margin:6px;cursor:pointer;padding:8px 14px;border-radius:8px;font-size:12px;border:1px solid #6b5fa0;background:transparent;color:#b3a9d6;';
+                sk.addEventListener('click', function () { o.fail('upload failed'); });
+                b.parentNode.appendChild(sk);
+              }
+            });
+          });
+        }
+        live();
+      }
+      function glassesStep() {
+        if (!needGlasses) { roomStep(); return; }
+        panel(step('Glasses check', 'Smart glasses (glasses with a camera, speaker or display) are not allowed. Are you wearing glasses right now?',
+                   btn('pxGlYes', 'Yes, I wear glasses', true) + btn('pxGlNo', 'No glasses', false)));
+        on('pxGlNo', function () { K.record('glasses_none_declared'); roomStep(); });
+        on('pxGlYes', function () {
+          capture({ title: 'Show your glasses', button: 'Take photo of glasses', prefix: 'glasses', event: 'glasses_checked',
+            text: 'Take your glasses off and hold them close to the camera so the front and one arm (the side piece) are clearly visible. Put them back on afterwards.',
+            check: 'Are the front and the side of your glasses clearly visible?',
+            next: roomStep,
+            fail: function (why) { K.record('glasses_capture_failed', { reason: why }); roomStep(); } });
         });
       }
-      idStep();
+      function idStep() {
+        if (!needId) { glassesStep(); return; }
+        capture({ title: 'Show your ID', button: 'Take ID photo', prefix: 'id', event: 'id_captured',
+          text: 'Hold your student ID (or photo ID) next to your face, with the photo side facing the camera and close enough to read. The photo is taken after a 3-second countdown.',
+          check: 'Can you read the name on your ID and see your face? If not, retake it closer to the camera with more light.',
+          next: glassesStep,
+          fail: function (why) { K.record('id_capture_failed', { reason: why }); glassesStep(); } });
+      }
+      function rulesStep() {
+        if (!needRules) { idStep(); return; }
+        panel('<div style="font-size:18px;font-weight:700;margin-bottom:8px;">Exam rules</div>' +
+          '<div style="text-align:left;font-size:13px;line-height:1.5;color:#d9d2f5;margin:0 auto 12px;max-width:420px;">Not allowed during this exam:<ul style="margin:6px 0 0 18px;padding:0;">' +
+          '<li><b>Smart glasses</b> (any glasses with a camera, speaker or display)</li>' +
+          '<li>Earbuds, headphones or hearing devices other than medical ones</li>' +
+          '<li>Phones, smartwatches, tablets or a second computer</li>' +
+          '<li>Other people in the room, and help from anyone or any AI tool</li></ul>' +
+          '<div style="margin-top:8px;color:#b3a9d6;">Your camera, microphone and this window are monitored, and photos are saved for your instructor.</div></div>' +
+          '<label style="display:flex;gap:8px;align-items:flex-start;justify-content:center;font-size:13px;margin-bottom:10px;cursor:pointer;">' +
+          '<input type="checkbox" id="pxRulesOk" style="margin-top:3px;"> <span>I am not using any of these, and I agree to the rules.</span></label>' +
+          btn('pxRulesGo', 'Continue', true));
+        var c = $('pxRulesOk'), g = $('pxRulesGo');
+        if (g) { g.disabled = true; g.style.opacity = '.5'; }
+        if (c) { c.addEventListener('change', function () { if (g) { g.disabled = !c.checked; g.style.opacity = c.checked ? '1' : '.5'; } }); }
+        on('pxRulesGo', function () { if (!c || !c.checked) { return; } K.record('rules_acknowledged'); idStep(); });
+      }
+      rulesStep();
     });
   }
 

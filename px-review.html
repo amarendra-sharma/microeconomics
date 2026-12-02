@@ -47,6 +47,10 @@
   .thumbs a, .thumbs .vid { display:block; width:150px; }
   .thumbs img, .thumbs video { width:150px; height:112px; object-fit:cover; border-radius:6px; background:#000; border:1px solid var(--line); }
   .thumbs .cap { font-size:10px; color:var(--dim); }
+  .thumbs .ci, .thumbs .ci img, .thumbs .ci video { width:300px; }
+  .thumbs .ci img, .thumbs .ci video { height:auto; max-height:225px; object-fit:contain; }
+  .thumbs .ci .cap { font-size:12px; font-weight:600; color:var(--text, inherit); }
+  .thumbs .sep { flex-basis:100%; height:0; }
   .notice { border-left:3px solid var(--acc); padding:8px 12px; background:#151129; color:var(--dim); font-size:12px; margin-bottom:12px; }
   [hidden] { display:none !important; }
 </style>
@@ -312,14 +316,25 @@
   function showEvidence(list) {
     if (!list.length) { $('evMsg').textContent = 'No photos or recordings for this session.'; return; }
     $('evMsg').textContent = list.length + ' file(s). Links open for 10 minutes.';
+    // Check-in files (ID, glasses, room scan) first and larger; then everything else in time order.
+    var CI = { id: ['ID photo', 0], glasses: ['Glasses check', 1], room: ['Room scan', 2] };
+    function kindOf(x) { return x.path.split('/').pop().split('-')[0]; }
+    list = list.slice().sort(function (a, b) {
+      var ca = CI[kindOf(a)], cb = CI[kindOf(b)];
+      if (ca && cb) { return ca[1] - cb[1]; } if (ca) { return -1; } if (cb) { return 1; }
+      return a.path < b.path ? -1 : (a.path > b.path ? 1 : 0);
+    });
+    var nCI = list.filter(function (x) { return !!CI[kindOf(x)]; }).length;
+    if (!list.some(function (x) { return kindOf(x) === 'id'; })) { $('evMsg').textContent += ' No ID photo was saved for this session.'; }
     var paths = list.map(function (x) { return x.path; });
     signUrls(paths).then(function (urls) {
       $('evidence').innerHTML = list.map(function (x, i) {
-        var name = x.path.split('/').pop(), kind = name.split('-')[0], u = urls[i];
-        var tsm = /-(\d{12,})/.exec(name), cap = esc(kind) + (tsm ? ' · ' + esc(when(+tsm[1])) : '');
-        if (!u) { return '<div class="vid"><div class="cap">' + cap + ' (unavailable)</div></div>'; }
-        if (/\.jpg$/.test(name)) { return '<a href="' + esc(u) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(u) + '" alt="' + esc(kind) + '"><div class="cap">' + cap + '</div></a>'; }
-        return '<div class="vid"><video controls preload="none" src="' + esc(u) + '"></video><div class="cap">' + cap + '</div></div>';
+        var name = x.path.split('/').pop(), kind = name.split('-')[0], u = urls[i], ci = CI[kind];
+        var tsm = /-(\d{12,})/.exec(name), cap = esc(ci ? ci[0] : kind) + (tsm ? ' · ' + esc(when(+tsm[1])) : '');
+        var cls = ci ? ' ci' : '', sep = (nCI && i === nCI) ? '<div class="sep"></div>' : '';
+        if (!u) { return sep + '<div class="vid' + cls + '"><div class="cap">' + cap + ' (unavailable)</div></div>'; }
+        if (/\.jpg$/.test(name)) { return sep + '<a class="' + cls.trim() + '" href="' + esc(u) + '" target="_blank" rel="noopener"><img loading="lazy" src="' + esc(u) + '" alt="' + esc(ci ? ci[0] : kind) + '"><div class="cap">' + cap + '</div></a>'; }
+        return sep + '<div class="vid' + cls + '"><video controls preload="none" src="' + esc(u) + '"></video><div class="cap">' + cap + '</div></div>';
       }).join('');
     }, function (e) { $('evMsg').textContent = 'Could not open the files: ' + e.message; });
   }
