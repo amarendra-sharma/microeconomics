@@ -101,6 +101,10 @@ body { font-family: var(--sans); background: var(--bg); color: var(--ink); line-
 h2.tb-section { font-family: var(--serif); font-size: 1.625rem; font-weight: 600; color: var(--ink); margin: 2.5rem 0 1rem; padding-top: 0.5rem; }
 ul.tb-list { list-style: disc; margin: 0.25rem 0 1.25rem 1.5rem; padding: 0; }
 ul.tb-list li { margin: 0.4rem 0; padding-left: 0.2rem; }
+table.tb-table { width: 100%; border-collapse: collapse; margin: 1.25rem 0; font-size: 0.9rem; background: var(--bg-card); box-shadow: var(--shadow); border-radius: var(--radius); overflow: hidden; }
+table.tb-table th, table.tb-table td { padding: 0.5rem 0.75rem; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
+table.tb-table thead th { background: var(--accent-lt); color: var(--accent); font-weight: 600; }
+table.tb-table tbody tr:last-child td { border-bottom: none; }
 h3.tb-subsection { font-size: 1.125rem; font-weight: 600; color: var(--ink); margin: 1.75rem 0 0.75rem; }
 h4.tb-sub4 { font-size: 0.9375rem; font-weight: 700; color: var(--accent); margin: 1.25rem 0 0.5rem; text-transform: uppercase; letter-spacing: 0.06em; font-family: var(--sans); }
 p { margin-bottom: 1rem; color: var(--ink-light); font-size: 0.9375rem; line-height: 1.75; }
@@ -863,6 +867,28 @@ em { font-style: italic; }
   <div class="tb-example">
     <div class="tb-example-label">In the real world</div>
     <p>When the price of crude oil climbs, wells and methods that were unprofitable at low prices become worth operating, and producers bring more oil to market; when the price falls, the costliest of them shut back down. Quantity supplied rises and falls with price &mdash; the upward slope &mdash; because higher prices justify the higher cost of the next, harder-to-produce unit.</p>
+  </div>
+
+  <h3 class="tb-subsection">From one seller to the whole market</h3>
+  <p>The market supply curve is built the same way as market demand. At each price, ask every seller how much they would offer and <strong>add up the quantities</strong>. Holding the price fixed and summing along the quantity axis makes the market supply curve the <strong>horizontal sum</strong> of the individual sellers&rsquo; supply curves. Suppose three vendors sell cold brew near the station:</p>
+
+  <table class="tb-table">
+    <thead><tr><th>Price per cup</th><th>Mara</th><th>Jonah</th><th>Priya</th><th>Market quantity supplied</th></tr></thead>
+    <tbody>
+      <tr><td>$5</td><td>6</td><td>4</td><td>5</td><td><strong>15</strong></td></tr>
+      <tr><td>$4</td><td>5</td><td>3</td><td>4</td><td><strong>12</strong></td></tr>
+      <tr><td>$3</td><td>4</td><td>2</td><td>2</td><td><strong>8</strong></td></tr>
+      <tr><td>$2</td><td>2</td><td>0</td><td>1</td><td><strong>3</strong></td></tr>
+    </tbody>
+  </table>
+
+  <p>Notice Jonah offers nothing at $2: his costs are higher, so that price is not worth his time. As the price rises, the market gains quantity in two ways &mdash; each existing seller offers more, and higher-cost sellers like Jonah join in. That second effect is one reason market supply is flatter (more responsive to price) than any single seller&rsquo;s curve.</p>
+
+  <div class="tb-worked">
+    <div class="tb-worked-label">Worked example &mdash; reading market supply</div>
+    <div class="tb-worked-q">Using the table, what is the market quantity of cold brew supplied at $4 a cup? At $2?</div>
+    <div class="tb-worked-step"><div class="tb-worked-step-num">1</div><div class="tb-worked-step-text"><strong>At $4.</strong> Mara offers 5, Jonah 3, and Priya 4: 5 + 3 + 4 = <strong>12 cups</strong>.</div></div>
+    <div class="tb-worked-step"><div class="tb-worked-step-num">2</div><div class="tb-worked-step-text"><strong>At $2.</strong> Mara offers 2, Jonah 0, and Priya 1: <strong>3 cups</strong>. Put market demand and market supply side by side and you have the schedules that settle the price in Section 4.4.</div></div>
   </div>
 
   <h2 class="tb-section">4.4 &nbsp;Equilibrium: where the two meet</h2>
@@ -2184,6 +2210,16 @@ em { font-style: italic; }
   <div class="tb-chart-wrap">
     <div class="tb-chart-title">Figure 10.3 &mdash; The firm's supply curve is its MC curve above the shutdown point ($3 = min AVC)</div>
     <div class="tb-chart-box"><canvas id="fig-firmsupply" height="240"></canvas></div>
+  </div>
+
+  <h3 class="tb-subsection">From the firm&rsquo;s supply curve to the market&rsquo;s</h3>
+  <p>The market (or industry) supply curve in the short run is the <strong>horizontal sum</strong> of the supply curves of all the firms in it, exactly as in Chapter 4: at each price, add the quantities every firm would produce. If the industry is made up of identical firms, this is simple multiplication &mdash; market quantity equals the number of firms times what each one supplies. Because each firm&rsquo;s curve is its marginal-cost curve above minimum average variable cost, the market supply curve inherits that shape: zero below the shutdown price, then rising with marginal cost. In the short run the number of firms is fixed; in the long run, as Section 10.5 shows, entry and exit change the number of firms and with it the market supply curve.</p>
+
+  <div class="tb-worked">
+    <div class="tb-worked-label">Worked example &mdash; adding up identical firms</div>
+    <div class="tb-worked-q">The capital has 100 coffee carts, each with the cost curves of Figure 10.3 (shutdown at $3). At a market price of $9 each cart produces 25 cups. What is the market quantity supplied at $9? At $2.50?</div>
+    <div class="tb-worked-step"><div class="tb-worked-step-num">1</div><div class="tb-worked-step-text"><strong>At $9.</strong> 100 carts &times; 25 cups = <strong>2,500 cups</strong>.</div></div>
+    <div class="tb-worked-step"><div class="tb-worked-step-num">2</div><div class="tb-worked-step-text"><strong>At $2.50.</strong> The price is below every cart&rsquo;s $3 shutdown point, so each supplies zero and the market quantity supplied is <strong>zero</strong>.</div></div>
   </div>
 
   <h2 class="tb-section">10.5 &nbsp;From the short run to the long run</h2>
