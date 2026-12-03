@@ -698,7 +698,7 @@ var PXProctor = (function () {
     });
   }
   function camCtx(res) {
-    return { url: C.url, anonKey: C.anonKey, bucket: res.upload.bucket, prefix: res.upload.prefix, settings: S.settings,
+    return { url: C.url, anonKey: C.anonKey, bucket: res.upload.bucket, prefix: res.upload.prefix, settings: S.settings, label: C.label || 'exam',
              token: function () { try { return typeof C.accessToken === 'function' ? C.accessToken() : (C.accessToken || null); } catch (e) { return null; } }, record: record, overlay: overlay,
              // called from the check-in's final click (a user gesture)
              ready: function () { if (S) { S.setup = false; } goFullscreen(); } };

@@ -316,8 +316,9 @@ var PXCamera = (function () {
       function close() { var d = $('pxCheckin'); if (d && d.parentNode) { d.parentNode.removeChild(d); } dock(); resolve(); }
       // Last step: one click that also puts the exam in fullscreen (needs a user gesture).
       function finish() {
-        panel(step('All set', 'Your camera is on. The exam opens in fullscreen; stay in it until you submit.',
-                   btn('pxGo', 'Start exam', true)));
+        var what = (K.label === 'quiz') ? 'quiz' : 'exam';
+        panel(step('All set', 'Your camera is on. The ' + what + ' opens in fullscreen; stay in it until you submit.',
+                   btn('pxGo', 'Start ' + what, true)));
         on('pxGo', function () { if (K.ready) { K.ready(); } close(); });
       }
       function screenStep() {
