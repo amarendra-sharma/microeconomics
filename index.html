@@ -542,7 +542,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="mn-proctor.js?v=cam1"></script>
-<script src="px-proctor.js?v=px5"></script>
+<script src="px-proctor.js?v=px6"></script>
 <script src="im-diagrams.js?v=grid1"></script>
 <script src="im-generators.js?v=cc8"></script>
 <script src="im-econ160.js?v=finalfigs4"></script>
@@ -1444,6 +1444,7 @@ function openCourseModal(courseId){
     access_starts:c?(c.access_starts||''):'', access_ends:c?(c.access_ends||''):'',
     review_quizzes:c?!!c.review_quizzes:false, review_arenas:c?!!c.review_arenas:false, review_exams:c?!!c.review_exams:false,
     wr:c?c.weight_reading:0.10, wq:c?c.weight_quizzes:0.20, wa:c?c.weight_arenas:0.15, wm:c?c.weight_midterm:0.20, wf:c?c.weight_final:0.25,
+    quizCam:c?(c.quiz_camera_mode||'block'):'block', pxQuiz:isNew||(c&&c.proctor_engine==='px'),
     watt:c?(c.weight_attendance!=null?c.weight_attendance:0):0, wasg:c?(c.weight_assignments!=null?c.weight_assignments:0):0, attShare:c?(c.att_presence_share!=null?c.att_presence_share:0.7):0.7 };
   var m=document.createElement('div'); m.className='modal-bg';
   m.innerHTML='<div class="modal"><h2>'+(isNew?'New course':'Edit course')+'</h2>'+
@@ -1473,6 +1474,14 @@ function openCourseModal(courseId){
       '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="cmRevA" '+(v.review_arenas?'checked':'')+'> Arena results</label>'+
       '<label style="display:flex;align-items:center;gap:6px;"><input type="checkbox" id="cmRevE" '+(v.review_exams?'checked':'')+'> Exams</label>'+
     '</div><div style="font-size:11.5px;color:var(--text-subtle);margin-top:5px;">When on, students can reopen a graded attempt and see which answers were right &mdash; but only <strong>after the &ldquo;Access ends&rdquo; date above</strong> has passed. So arena review for your section opens on your course&rsquo;s own deadline; leave these off during an active term.</div></div>'+
+    // Webcam on graded chapter quizzes (courses on the new proctoring only).
+    (v.pxQuiz
+      ? '<div class="field"><label>Webcam on graded quizzes</label><select id="cmQuizCam">'+
+        '<option value="block"'+(v.quizCam==='block'?' selected':'')+'>Required — same check-in as exams (rules, ID photo, glasses check)</option>'+
+        '<option value="flag"'+(v.quizCam==='flag'?' selected':'')+'>On, but a student without a camera can still take the quiz (flagged)</option>'+
+        '<option value="off"'+(v.quizCam==='off'?' selected':'')+'>Off — fullscreen and tab monitoring only</option>'+
+        '</select><div style="font-size:11.5px;color:var(--text-subtle);margin-top:5px;">Applies to every graded chapter quiz in this course. Exams use each exam\u2019s own Webcam monitoring setting.</div></div>'
+      : '')+
     '<div class="field"><label>Grade weights — must sum to 100%</label>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;">'+
       wInput('cmWr','Reading',v.wr)+wInput('cmWq','Quizzes',v.wq)+wInput('cmWa','Arenas',v.wa)+wInput('cmWm','Midterm',v.wm)+wInput('cmWf','Final',v.wf)+wInput('cmWatt','Attendance',v.watt)+wInput('cmWasg','Assignments',v.wasg)+
@@ -1509,6 +1518,7 @@ function openCourseModal(courseId){
     // Only an admin can set the fee flag; for anyone else we simply do not send
     // it (and the database guard forces requires_payment=true regardless).
     if($('cmPay')){ payload.requires_payment=$('cmPay').checked; }
+    if($('cmQuizCam')){ payload.quiz_camera_mode=$('cmQuizCam').value; }
     $('cmSave').disabled=true;
     var op;
     if(isNew){ payload.owner_id=State.user.id; op=sb.from('im_course').insert(payload); }
@@ -8820,41 +8830,63 @@ function startGradedQuiz(chapter) {
     area.innerHTML = errCard('Quiz engine is not loaded. Please hard-refresh the page.');
     return;
   }
-  // Self-study courses run every graded quiz on camera with a stored integrity
-  // record; regular courses keep the light (no-webcam) proctoring.
+  // Which webcam proctoring a graded quiz gets (quizCamMode):
+  //   self-study courses          -> 'block' (as before)
+  //   courses on the new proctor  -> im_course.quiz_camera_mode (default 'block',
+  //                                  same check-in as exams: rules, ID, glasses, room)
+  //   older courses (B1/B2, 'mn') -> 'off', the light no-webcam proctoring, unchanged
   var cid = State.payCourseId || State.selfCourseId;
   if (!cid) { startGradedQuizSoft(chapter); return; }
+  function go(mode) {
+    if (mode && mode !== 'off') { startGradedQuizCamera(chapter, cid, mode); } else { area.innerHTML = ''; startGradedQuizSoft(chapter); }
+  }
   // Known already (prefetched at sign-in): dispatch synchronously so the soft path
   // keeps the click's user gesture for fullscreen.
-  if (State.courseSelfStudy && State.courseSelfStudy[cid] !== undefined) {
-    if (State.courseSelfStudy[cid]) { startGradedQuizCamera(chapter, cid); } else { startGradedQuizSoft(chapter); }
-    return;
-  }
+  if (State.courseQuizCam && State.courseQuizCam[cid] !== undefined) { go(State.courseQuizCam[cid]); return; }
   area.innerHTML = '<div class="q-card"><span class="spinner"></span> &nbsp;Preparing your quiz…</div>';
-  sb.from('im_course').select('is_self_study').eq('id', cid).maybeSingle().then(function(r){
-    State.courseSelfStudy = State.courseSelfStudy || {}; State.courseSelfStudy[cid] = !!(r && r.data && r.data.is_self_study);
-    if (State.courseSelfStudy[cid]) { startGradedQuizCamera(chapter, cid); }
-    else { area.innerHTML = ''; startGradedQuizSoft(chapter); }
-  }, function(){ area.innerHTML = ''; startGradedQuizSoft(chapter); });
+  loadQuizCamMode(cid).then(go, function(){ go('off'); });
+}
+
+function quizCamModeOf(row) {
+  if (!row) { return 'off'; }
+  if (row.is_self_study) { return 'block'; }
+  if (row.proctor_engine === 'px') { return row.quiz_camera_mode || 'block'; }
+  return 'off';
+}
+function loadQuizCamMode(cid) {
+  State.courseQuizCam = State.courseQuizCam || {};
+  State.courseSelfStudy = State.courseSelfStudy || {};
+  return sb.from('im_course').select('is_self_study,proctor_engine,quiz_camera_mode').eq('id', cid).maybeSingle().then(function(r){
+    if (r && r.error) {
+      // Older database without quiz_camera_mode: fall back to the self-study flag alone.
+      return sb.from('im_course').select('is_self_study').eq('id', cid).maybeSingle().then(function(r2){
+        var ss = !!(r2 && r2.data && r2.data.is_self_study);
+        State.courseSelfStudy[cid] = ss; State.courseQuizCam[cid] = ss ? 'block' : 'off';
+        return State.courseQuizCam[cid];
+      });
+    }
+    var row = r ? r.data : null;
+    State.courseSelfStudy[cid] = !!(row && row.is_self_study);
+    State.courseQuizCam[cid] = quizCamModeOf(row);
+    return State.courseQuizCam[cid];
+  });
 }
 
 function prefetchSelfStudyFlag() {
   var cid = State.payCourseId || State.selfCourseId;
   if (!cid) { return; }
-  State.courseSelfStudy = State.courseSelfStudy || {};
-  if (State.courseSelfStudy[cid] !== undefined) { return; }
-  sb.from('im_course').select('is_self_study').eq('id', cid).maybeSingle().then(function(r){
-    if (r && !r.error) { State.courseSelfStudy[cid] = !!(r.data && r.data.is_self_study); }
-  }, function(){});
+  State.courseQuizCam = State.courseQuizCam || {};
+  if (State.courseQuizCam[cid] !== undefined) { return; }
+  loadQuizCamMode(cid).then(null, function(){});
 }
 
-function startGradedQuizCamera(chapter, cid) {
+function startGradedQuizCamera(chapter, cid, mode) {
   var area = $('practiceArea');
   if (typeof MNProctor === 'undefined' || !MNProctor.runConsent) {
     area.innerHTML = errCard('This quiz is proctored on camera, but the monitoring component failed to load. Please hard-refresh the page; the quiz will not start unmonitored.');
     return;
   }
-  var cfg = { id: 'quiz-ch' + chapter + '-' + cid, course_id: cid, proctored: true, camera_mode: 'block', sessionLabel: 'quiz' };
+  var cfg = { id: 'quiz-ch' + chapter + '-' + cid, course_id: cid, proctored: true, camera_mode: (mode === 'flag' ? 'flag' : 'block'), sessionLabel: 'quiz' };
   window.__mnpUserId = State.user.id;
   MNProctor.runConsent(cfg, area, function(){
     area.innerHTML = '';
