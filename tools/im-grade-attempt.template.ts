@@ -112,6 +112,49 @@ function ensureEcon160(): void {
   _econ160 = true;
 }
 
+// Econ 160 answer keys are NOT in the public im-econ160.js. They live in the
+// staff-only table im_econ160_key and are loaded here with the service role,
+// once per worker, then merged into the engine. If they cannot be loaded, every
+// IM_ECON160_* / IM_PM_* generate/grade throws, so an exam is refused rather
+// than issued or graded against a missing key.
+// deno-lint-ignore no-explicit-any
+let _e160Keys: any = null;
+let _e160KeysMerged = false;
+// deno-lint-ignore no-explicit-any
+async function loadE160Keys(db: any): Promise<void> {
+  if (_e160Keys) return;
+  try {
+    const { data, error } = await db.from("im_econ160_key")
+      .select("generator_id,version,answer,rationale")
+      .order("generator_id", { ascending: true }).order("version", { ascending: true })
+      .range(0, 9999);
+    if (error || !data || !data.length) {
+      try { console.log("engine: econ160 keys not loaded: " + (error ? error.message : "no rows")); } catch (_e) { /* ignore */ }
+      return;
+    }
+    // deno-lint-ignore no-explicit-any
+    const map: any = {};
+    // deno-lint-ignore no-explicit-any
+    data.forEach(function (r: any) {
+      if (!map[r.generator_id]) map[r.generator_id] = [];
+      map[r.generator_id][Number(r.version) - 1] = [Number(r.answer), r.rationale || ""];
+    });
+    _e160Keys = map;
+    _e160KeysMerged = false;
+  } catch (e) {
+    try { console.log("engine: econ160 keys load failed: " + String(e)); } catch (_e) { /* ignore */ }
+  }
+}
+function ensureEcon160Keyed(): void {
+  ensureEcon160();
+  if (_e160KeysMerged) return;
+  const ctx = engineCtx();
+  if (!_e160Keys || !ctx.IMEcon160Keys) throw new Error("Econ 160 answer keys are unavailable; refusing to issue or grade this question.");
+  const n = ctx.IMEcon160Keys.merge(_e160Keys);
+  if (n < ctx.IMEcon160Keys.total()) throw new Error("Econ 160 answer keys incomplete (" + n + " of " + ctx.IMEcon160Keys.total() + ").");
+  _e160KeysMerged = true;
+}
+
 // Same surface the rest of this file already calls: ENGINE.IMGenerators.generate
 // and ENGINE.IMDiagrams.render. Each property is read from the live context at
 // call time, so the add-on's wrappers take effect the moment it is compiled.
@@ -132,12 +175,12 @@ const ENGINE: any = {
     return {
       // deno-lint-ignore no-explicit-any
       generate: function (id: string, seed: number, cfg?: any) {
-        if (isEcon160Id(id)) ensureEcon160();
+        if (isEcon160Id(id)) ensureEcon160Keyed();
         return ctx.IMGenerators.generate(id, seed, cfg);
       },
       // deno-lint-ignore no-explicit-any
       grade: function (id: string, seed: number, submitted: any, cfg?: any) {
-        if (isEcon160Id(id)) ensureEcon160();
+        if (isEcon160Id(id)) ensureEcon160Keyed();
         return ctx.IMGenerators.grade(id, seed, submitted, cfg);
       },
       // list() enumerates every id, so it does need the add-on.
@@ -329,6 +372,7 @@ Deno.serve(async (req: Request) => {
   const studentId = userData.user.id;
 
   const db = createClient(SUPABASE_URL, SERVICE_KEY);
+  await loadE160Keys(db);
 
   let body: Record<string, unknown>;
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON" }, 400); }

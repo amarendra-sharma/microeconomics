@@ -545,12 +545,12 @@
 <script src="px-proctor.js?v=px6"></script>
 <script src="im-diagrams.js?v=grid1"></script>
 <script src="im-generators.js?v=cc8"></script>
-<script src="im-econ160.js?v=finalfigs4"></script>
+<script src="im-econ160.js?v=finalfigs5"></script>
 <script src="mn-submit.js?v=retry1"></script>
 <script src="im-quiz.js?v=cc8"></script>
 <script src="im-backend.js?v=retry1"></script>
 <script src="sheetwise-core.js?v=sw5"></script>
-<script src="sw-portal.js?v=sw10"></script>
+<script src="sw-portal.js?v=sw11"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script>
 /* ====================================================================
@@ -1057,6 +1057,29 @@ function loadStaffThenEnter(user){
             function(){ State.staff = []; enterApp(user); });
   }catch(e){ State.staff = []; enterApp(user); }
 }
+/* Econ 160 ready-made answer keys are not in the public im-econ160.js. Approved
+   professors, admins and course staff load them from the database (im_econ160_keys)
+   for the bubble-sheet and grading tools. Students never receive them; their exams
+   are issued and graded on the server. */
+var E160K={ state:0, cbs:[] }; /* 0 not loaded, 1 loading, 2 loaded, 3 failed */
+function isAnswerStaff(){ return State.role==='professor' || State.role==='admin' || !!State.isTA; }
+function e160IdLike(id){ id=String(id||''); return id.indexOf('IM_ECON160')===0 || id.indexOf('IM_PM_')===0; }
+function ensureE160Keys(cb){
+  if(typeof IMEcon160Keys==='undefined' || !isAnswerStaff()){ if(cb){ cb(false); } return; }
+  if(E160K.state===2){ if(cb){ cb(true); } return; }
+  if(cb){ E160K.cbs.push(cb); }
+  if(E160K.state===1){ return; }
+  E160K.state=1;
+  function done(ok){ E160K.state=ok?2:3; var c=E160K.cbs; E160K.cbs=[]; c.forEach(function(f){ try{ f(ok); }catch(e){} }); }
+  try{
+    sb.rpc('im_econ160_keys').then(function(res){
+      var ok=false;
+      if(res && !res.error && res.data){ try{ ok = IMEcon160Keys.merge(res.data) >= IMEcon160Keys.total(); }catch(e){ ok=false; } }
+      if(!ok){ try{ console.warn('Econ 160 answer keys not loaded', res && res.error); }catch(e){} }
+      done(ok);
+    }, function(){ done(false); });
+  }catch(e){ done(false); }
+}
 function computeTA(){
   // TA only when NOT already professor/admin and holding >=1 course-staff row.
   var rows = State.staff || [];
@@ -1153,6 +1176,7 @@ function enterApp(user){
   else if(isTA){ show($('teachGroup')); applyTANav(true); }
   else { hide($('teachGroup')); }
   if(role==='admin'){ show($('adminGroup')); } else { hide($('adminGroup')); }
+  if(role==='professor' || role==='admin' || isTA){ try{ ensureE160Keys(); }catch(e){} }
   if(role!=='professor' && role!=='admin' && !isTA){ setTimeout(maybePromptName, 700); }
   // student self-study provisioning (own course for practice/progress)
   // platform settings (needed by the subscribe prompt for everyone) + access
@@ -4943,12 +4967,12 @@ function openAttBuilder(){
 function attFillBank(){
   var ch=$('attCh').value; var host=$('attBank');
   host.style.display='block'; host.innerHTML='<div style="padding:8px;color:var(--text-muted);">Loading\u2026</div>';
-  var q=sb.from('im_assessment_item').select('id,chapter,concept_tag,difficulty,item_type,points,prompt').eq('is_active',true).order('id');
+  var q=sb.from('im_assessment_item').select('id,chapter,concept_tag,difficulty,item_type,points,prompt,generator_id').eq('is_active',true).order('id');
   if(ch){ q=q.eq('chapter',parseInt(ch,10)); }
   q.then(function(res){
     var items=res.data?res.data:[];
     // only auto-gradable types
-    items=items.filter(function(it){ return it.item_type!=='free_response' && it.item_type!=='short'; });
+    items=items.filter(function(it){ return it.item_type!=='free_response' && it.item_type!=='short' && !e160IdLike(it.generator_id); }); /* ready-made exam questions stay out of pop quizzes */
     if(!items.length){ host.innerHTML='<div style="padding:8px;color:var(--text-subtle);">No auto-gradable questions'+(ch?(' in Ch '+ch):'')+'.</div>'; return; }
     var html='';
     items.forEach(function(it){
@@ -5010,8 +5034,8 @@ function attCreateSession(shut, geoData){
   }
   if(drawN>0 && ch){
     // pull candidate ids from the chapter, exclude already-picked, shuffle, take N
-    sb.from('im_assessment_item').select('id,item_type').eq('is_active',true).eq('chapter',parseInt(ch,10)).then(function(res){
-      var pool=(res.data?res.data:[]).filter(function(it){ return it.item_type!=='free_response'&&it.item_type!=='short'&&picked.indexOf(it.id)<0; }).map(function(it){ return it.id; });
+    sb.from('im_assessment_item').select('id,item_type,generator_id').eq('is_active',true).eq('chapter',parseInt(ch,10)).then(function(res){
+      var pool=(res.data?res.data:[]).filter(function(it){ return it.item_type!=='free_response'&&it.item_type!=='short'&&!e160IdLike(it.generator_id)&&picked.indexOf(it.id)<0; }).map(function(it){ return it.id; });
       // shuffle
       for(var i=pool.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var t=pool[i]; pool[i]=pool[j]; pool[j]=t; }
       finalize(pool.slice(0,drawN));
@@ -5329,6 +5353,7 @@ function stuAttShowQuiz(s){
       if(it.generator_id && typeof IMGenerators!=='undefined'){
         try{ gen=IMGenerators.generate(it.generator_id, seed); }catch(e){ gen=null; }
       }
+      if(gen && gen.keyMissing){ return; } /* ready-made exam question: its key is not public, so it can't be a pop-quiz item */
       // Build a renderable figure from the generated question's diagram spec
       // (supply/demand, tax, monopoly, cost curves, econ160 graphs, etc.), the
       // same way exams do server-side, so attendance graphs actually show.
@@ -5949,7 +5974,11 @@ function loadExams(){
     }); });
     Array.prototype.forEach.call($('examList').querySelectorAll('[data-bubble]'), function(b){ b.addEventListener('click', function(){
       if(typeof SWPortal==='undefined'){ alert('Bubble-sheet module (sw-portal.js) did not load. Hard-refresh the page.'); return; }
-      SWPortal.open(b.getAttribute('data-bubble'), b.getAttribute('data-btitle'));
+      var _bid=b.getAttribute('data-bubble'), _bt=b.getAttribute('data-btitle');
+      ensureE160Keys(function(ok){
+        if(!ok){ alert('The answer keys for the ready-made Econ 160 questions could not be loaded, so the bubble-sheet tool can\u2019t grade them. Refresh the page and try again.'); return; }
+        SWPortal.open(_bid, _bt);
+      });
     }); });
     Array.prototype.forEach.call($('examList').querySelectorAll('[data-editpaper]'), function(b){ b.addEventListener('click', function(){
       openPaperExamEdit(b.getAttribute('data-editpaper'));
@@ -6375,7 +6404,8 @@ function loadStudentWork(){
    write goes straight to im_exam_attempt and the chapter quiz total is
    recomputed so the gradebook stays in sync.
    ============================================================================ */
-function loadQuizWorkDirect(sid, which){
+function loadQuizWorkDirect(sid, which, _keysTried){
+  if(!_keysTried && E160K.state!==2 && isAnswerStaff()){ ensureE160Keys(function(){ loadQuizWorkDirect(sid, which, true); }); return; }
   var box=$('wbBody'); if(!box){ return; }
   box.innerHTML=loadingCard();
   if(typeof IMGenerators==='undefined' || !IMGenerators.generate){
@@ -6482,7 +6512,8 @@ function wireQuizWorkDirect(box, sid){
    grader (im-ai-grade action propose_quiz_item, which takes the regenerated
    prompt + model answer since these rows have no stored item). */
 var QW_ITEMS = {};
-function loadPendingQuizWritten(){
+function loadPendingQuizWritten(_keysTried){
+  if(_keysTried!==true && E160K.state!==2 && isAnswerStaff()){ ensureE160Keys(function(){ loadPendingQuizWritten(true); }); return; }
   var card=$('quizWrittenCard'); if(!card){ return; }
   card.innerHTML='<h3 style="font-size:15px;margin-bottom:6px;">Written quiz answers to grade</h3>'+
     '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Short-answer questions students wrote on graded chapter quizzes. Use <b>Run AI</b> for a suggested score you can accept or override, or grade by hand — then Save (the chapter quiz total updates). Auto-graded quiz questions are not listed here.</div>'+

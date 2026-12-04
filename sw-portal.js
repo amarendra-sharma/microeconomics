@@ -1163,7 +1163,9 @@
         var sub = String(v);
         if (it.kind === 'mc' && it.perm) { var d = Number(v); sub = String(it.perm[d] != null ? it.perm[d] : d); }
         if (it.generator_id && typeof IMGenerators !== 'undefined') {
-          try { var g = IMGenerators.grade(it.generator_id, Number(it.seed), sub); ok = !!(g && g.correct); } catch (e) { ok = false; }
+          var g = null; try { g = IMGenerators.grade(it.generator_id, Number(it.seed), sub); } catch (e) { g = null; }
+          if (g && g.error === 'answer key not loaded') { throw new Error('The answer keys for the ready-made Econ 160 questions are not loaded, so nothing was graded. Refresh the page and try again.'); }
+          ok = !!(g && g.correct);
         } else {
           var r = gradeStatic(it, S.keys[String(it.item_id)], sub, itemMap[String(it.item_id)]);
           ok = r.correct; if (!r.known) { unknownKey++; }
