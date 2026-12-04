@@ -775,7 +775,16 @@ function computeAttendanceScore(sessions, checkins, presenceShare, enrolledAtMs)
   if(score>1){ score=1; } if(score<0){ score=0; }
   return { score:score, presenceRate:presenceRate, quizRate:quizRate, nSessions:n, presentN:presentN };
 }
-function computeArenaScore(rows){
+/* Arenas that count toward a course's arena grade: all of them, minus the course's
+   ungraded_arenas (im_82), e.g. arenas for chapters the course doesn't cover. */
+function gradedArenaSlugs(course){
+  var ex=(course && course.ungraded_arenas && course.ungraded_arenas.length) ? course.ungraded_arenas : null;
+  if(!ex){ return ARENA_SLUGS; }
+  var out=ARENA_SLUGS.filter(function(s){ return ex.indexOf(s)<0; });
+  return out.length ? out : ARENA_SLUGS;
+}
+function computeArenaScore(rows, slugs){
+  var AS = (slugs && slugs.length) ? slugs : ARENA_SLUGS;
   // Accepts rows from im_attempt (one PER CASE: arena_slug, is_correct) OR
   // pre-aggregated rows carrying a 0..1 `score` per arena. Each arena's score is
   // the fraction of its cases the student got right. Overall = average across
@@ -790,14 +799,14 @@ function computeArenaScore(rows){
     g.n++; if(r.is_correct){ g.c++; }
   });
   var sum = 0;
-  for(var i=0;i<ARENA_SLUGS.length;i++){
-    var g = byArena[ARENA_SLUGS[i]];
+  for(var i=0;i<AS.length;i++){
+    var g = byArena[AS[i]];
     if(!g){ continue; }   // unplayed -> contributes 0
     var perf = (g.presScore!==null) ? g.presScore : (g.n>0 ? g.c/g.n : 0);
     if(perf > 1){ perf = 1; } if(perf < 0){ perf = 0; }
     sum += perf;
   }
-  return sum / ARENA_SLUGS.length;
+  return sum / AS.length;
 }
 var ARENA_TITLE = {
   'market-sandbox':'Market Sandbox','elasticity-explorer':'Elasticity Explorer','policy-lab':'Policy Lab',
@@ -854,9 +863,10 @@ function dueChapters(quizDeadlines, nowMs){
   });
   return out;
 }
-function dueArenaSlugs(arenaDeadlines, nowMs){
+function dueArenaSlugs(arenaDeadlines, nowMs, slugs){
   var out=[];
   (arenaDeadlines||[]).forEach(function(d){
+    if(slugs && d && slugs.indexOf(d.arena_slug)<0){ return; }   /* ungraded in this course */
     if(d && d.arena_slug && dueBefore(d.closes_at, nowMs)){ out.push(d.arena_slug); }
   });
   return out;
@@ -2465,7 +2475,7 @@ function renderGradebook(host){
         var arenaByStudent={};
         arenaRows.forEach(function(r){ if(!arenaByStudent[r.student_id]){ arenaByStudent[r.student_id]=[]; } arenaByStudent[r.student_id].push(r); });
         var arenaScoreOf={};
-        Object.keys(arenaByStudent).forEach(function(sid){ arenaScoreOf[sid]=computeArenaScore(arenaByStudent[sid]); });
+        Object.keys(arenaByStudent).forEach(function(sid){ arenaScoreOf[sid]=computeArenaScore(arenaByStudent[sid], gradedArenaSlugs(c)); });
         var arenaPerfOf={};
         Object.keys(arenaByStudent).forEach(function(sid){ var _a=arenaByStudent[sid]; var _s=0; for(var _i=0;_i<_a.length;_i++){ _s+=(_a[_i].score||0); } arenaPerfOf[sid]=_a.length>0?(_s/_a.length):null; });
         var ptsOf={}; aRows.forEach(function(a){ ptsOf[a.id]=a.points||0; });
@@ -2523,7 +2533,7 @@ function renderGradebook(host){
         // item scores 0 on it rather than dropping it from their denominator.
         var _now=Date.now();
         var _dueCh=dueChapters(ar[9]&&ar[9].data?ar[9].data:[], _now);
-        var _dueAr=dueArenaSlugs(ar[10]&&ar[10].data?ar[10].data:[], _now);
+        var _dueAr=dueArenaSlugs(ar[10]&&ar[10].data?ar[10].data:[], _now, gradedArenaSlugs(c));
         var _dueChSet={}; _dueCh.forEach(function(x){ _dueChSet[x]=true; });
         var _dueArSet={}; _dueAr.forEach(function(x){ _dueArSet[x]=true; });
         var dueRead={}, dueQuiz={};
@@ -4023,7 +4033,7 @@ function anDerive(D, c, cid){
     D.prog.forEach(function(p){ chSet[Number(p.chapter)]=true; });
   }
   D.allCh=Object.keys(chSet).map(Number).sort(function(a,b){ return a-b; });
-  D.dueArenas=dueArenaSlugs(D.arenaDl||[], now);
+  D.dueArenas=dueArenaSlugs(D.arenaDl||[], now, gradedArenaSlugs(c));
 
   D.byCh={}; D.byStu={};
   D.allCh.forEach(function(ch){ D.byCh[ch]={ scores:[], attempts:[], passed:0, takers:0, read:0 }; });
@@ -5379,7 +5389,8 @@ function stuAttShowQuiz(s){
         '<div style="font-weight:600;margin-bottom:8px;">Q'+(qi+1)+'. '+esc(it.prompt)+'</div>'+
         (it.figure?renderFigure(it.figure):'');
       if(it.kind==='mc'){
-        (it.options||[]).forEach(function(opt, oi){
+        imOptOrder(it.prompt, it.options||[]).forEach(function(oi){
+          var opt=it.options[oi];
           html+='<label style="display:block;padding:6px 8px;border:1px solid var(--border);border-radius:8px;margin-bottom:6px;cursor:pointer;">'+
             '<input type="radio" name="stuq_'+it.id+'" value="'+oi+'" style="margin-right:8px;">'+esc(String(opt).replace(/^[A-Z][\).]\s*/,''))+'</label>';
         });
@@ -7349,7 +7360,7 @@ function openExamEditor(examId){
   }
   function fillBank(){
     var ch=$('edBankCh').value;
-    var q=sb.from('im_assessment_item').select('id,chapter,concept_tag,difficulty,item_type,points,prompt,options').eq('is_active',true).order('id');
+    var q=sb.from('im_assessment_item').select('id,chapter,concept_tag,difficulty,item_type,points,prompt,options').eq('is_active',true).or('generator_id.is.null,generator_id.not.like.IM_P1_*').order('id');
     if(ch){ q=q.eq('chapter',parseInt(ch,10)); }
     q.then(function(res){
       var items=res.data?res.data:[];
@@ -7520,7 +7531,7 @@ function openAssembler(){
   loadBank();
 
   function loadBank(){
-    var q=sb.from('im_assessment_item').select('id,chapter,concept_tag,difficulty,item_type,points,prompt,options').eq('is_active',true).order('id');
+    var q=sb.from('im_assessment_item').select('id,chapter,concept_tag,difficulty,item_type,points,prompt,options').eq('is_active',true).or('generator_id.is.null,generator_id.not.like.IM_P1_*').order('id');
     var ch=$('axChapter').value; if(ch){ q=q.eq('chapter',parseInt(ch,10)); }
     var ty=$('axType')?$('axType').value:''; if(ty){ q=q.eq('item_type',ty); }
     $('axBank').innerHTML=loadingCard();
@@ -7608,7 +7619,7 @@ function openAssembler(){
   // ---- random-by-topic ----
   function loadTopics(){
     $('axTopics').innerHTML=loadingCard();
-    sb.from('im_assessment_item').select('concept_tag,chapter,points').eq('is_active',true).then(function(res){
+    sb.from('im_assessment_item').select('concept_tag,chapter,points').eq('is_active',true).or('generator_id.is.null,generator_id.not.like.IM_P1_*').then(function(res){
       var items=res.data?res.data:[];
       // Group by concept_tag + points so each slot draws items of ONE point value.
       // This makes a per-student exam's total EXACT: n items from a slot always
@@ -7674,7 +7685,7 @@ function openAssembler(){
     var chain=Promise.resolve(); assemblerSel={};
     picks.forEach(function(p){
       chain=chain.then(function(){
-        return sb.from('im_assessment_item').select('id,points,chapter').eq('is_active',true).eq('concept_tag',p.tag).eq('points',p.pts).then(function(res){
+        return sb.from('im_assessment_item').select('id,points,chapter').eq('is_active',true).or('generator_id.is.null,generator_id.not.like.IM_P1_*').eq('concept_tag',p.tag).eq('points',p.pts).then(function(res){
           var pool=res.data?res.data:[];
           // shuffle pool
           for(var i=pool.length-1;i>0;i--){ var j=Math.floor(Math.random()*(i+1)); var tmp=pool[i]; pool[i]=pool[j]; pool[j]=tmp; }
@@ -9413,8 +9424,10 @@ function startGradedQuiz_LEGACY(chapter) {
   });
   function drawAndStart(used, bestPrior){
     // 2) draw QUIZ_LEN auto-gradable items from the chapter bank.
-    sb.from('im_assessment_item').select('id,item_type').eq('chapter', chapter).eq('is_active', true).in('item_type', ['parameterized_numeric','multiple_choice']).then(function(res){
+    sb.from('im_assessment_item').select('id,item_type,generator_id').eq('chapter', chapter).eq('is_active', true).in('item_type', ['parameterized_numeric','multiple_choice']).then(function(res){
       var pool = res.data ? res.data : [];
+      /* IM_P1_* are 1-point exam-only copies of bank questions: never quiz items. */
+      pool = pool.filter(function(it){ return String(it.generator_id||'').indexOf('IM_P1_')!==0; });
       if (pool.length === 0) { area.innerHTML = errCard('No graded quiz items for this chapter yet.'); return; }
       // shuffle, take QUIZ_LEN
       for (var i = pool.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = pool[i]; pool[i] = pool[j]; pool[j] = t; }
@@ -9454,6 +9467,21 @@ function startGradedQuiz_LEGACY(chapter) {
   }
 }
 
+/* Display order for multiple-choice options. Many conceptual generators list the
+   correct option first, so graded quizzes, exams and pop quizzes show the options in a
+   deterministic shuffled order derived from the question text. Each button/radio keeps
+   its ORIGINAL index as its value, so grading and stored answers are unaffected, and the
+   same question always appears in the same order (going Back, reloading). */
+function imOptOrder(prompt, opts){
+  var n=(opts&&opts.length)?opts.length:0, a=[], i;
+  for(i=0;i<n;i++){ a.push(i); }
+  if(n<2){ return a; }
+  var str=String(prompt||'')+'|'+opts.join('~'), h=2166136261;
+  for(i=0;i<str.length;i++){ h^=str.charCodeAt(i); h=Math.imul(h,16777619)>>>0; }
+  var st=h||1;
+  for(var k=n-1;k>0;k--){ st=(Math.imul(st,1664525)+1013904223)>>>0; var j=st%(k+1); var t=a[k]; a[k]=a[j]; a[j]=t; }
+  return a;
+}
 function renderQuizQuestion() {
   var area = $('practiceArea');
   var q = QuizState.items[QuizState.idx];
@@ -9467,7 +9495,9 @@ function renderQuizQuestion() {
   if (q.item_type === 'multiple_choice') {
     var opts = q.options || [];
     html += '<div class="q-options">';
-    for (var k = 0; k < opts.length; k++) {
+    var qOrd = imOptOrder(q.prompt, opts);
+    for (var qd = 0; qd < qOrd.length; qd++) {
+      var k = qOrd[qd];
       var savedM = (QuizState.answers[QuizState.idx] !== undefined && Number(QuizState.answers[QuizState.idx]) === k) ? ' sel' : '';
       html += '<button class="q-option' + savedM + '" data-qopt="' + k + '">' + esc(opts[k]) + '</button>';
     }
@@ -9955,7 +9985,7 @@ function computeWeightedGrade(callback){
   var courseId = State.payCourseId || State.selfCourseId;
   if (!uid || !courseId) { callback(null); return; }
   Promise.all([
-    sb.from('im_course').select('id,title,owner_id,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale').eq('id', courseId).maybeSingle(),
+    sb.from('im_course').select('id,title,owner_id,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas').eq('id', courseId).maybeSingle(),
     sb.from('im_chapter_progress').select('chapter,reading_done,quiz_passed,quiz_score').eq('student_id', uid).eq('course_id', courseId),
     sb.from('im_attempt').select('arena_slug,is_correct,created_at').eq('user_id', uid).eq('course_id', courseId),
     sb.from('im_exam').select('id,kind,title,total_points,item_ids,weight,attempt_scoring,is_manual,closes_at').eq('course_id', courseId).eq('is_published', true),
@@ -9970,6 +10000,7 @@ function computeWeightedGrade(callback){
     sb.from('im_grade_component_override').select('component,pct').eq('course_id', courseId).eq('student_id', uid)
   ]).then(function(r){
     var course = r[0].data; if (!course) { callback(null); return; }
+    State.gradeCourse = course;
     // Grades the instructor typed in the gradebook (im_80) replace computed components.
     var OVM = gcoMap(r[12] && !r[12].error ? r[12].data : []);
     function OV(k){ return (OVM[k]!==undefined) ? OVM[k] : null; }
@@ -9994,7 +10025,7 @@ function computeWeightedGrade(callback){
     // the instructor gradebook (see dueWeightedPct) so the two always agree.
     var _now=Date.now();
     var _dueCh=dueChapters(r[10]&&r[10].data?r[10].data:[], _now);
-    var _dueAr=dueArenaSlugs(r[11]&&r[11].data?r[11].data:[], _now);
+    var _dueAr=dueArenaSlugs(r[11]&&r[11].data?r[11].data:[], _now, gradedArenaSlugs(course));
     var _dueChSet={}; _dueCh.forEach(function(x){ _dueChSet[x]=true; });
     var _dRead=0, _dQuiz=0;
     (r[1].data?r[1].data:[]).forEach(function(p){
@@ -10029,7 +10060,7 @@ function computeWeightedGrade(callback){
     // Out of 14 chapters, capped at 100% (matches the instructor gradebook).
     var reading = Math.min(1, chaptersRead/14);
     var quizzes = Math.min(1, quizN>0 ? (quizSum/14) : (quizzesPassed/14));
-    var arenaScore = computeArenaScore(arenas);
+    var arenaScore = computeArenaScore(arenas, gradedArenaSlugs(course));
     if(OV('reading')!==null){ reading=OV('reading'); }
     if(OV('quizzes')!==null){ quizzes=OV('quizzes'); }
     if(OV('arenas')!==null){ arenaScore=OV('arenas'); }
@@ -10630,7 +10661,7 @@ function drawRecipeItems(exam){
   var chain = Promise.resolve();
   recipe.forEach(function(r){
     chain = chain.then(function(){
-      var qy = sb.from('im_assessment_item').select('id').eq('is_active', true).eq('concept_tag', r.tag);
+      var qy = sb.from('im_assessment_item').select('id').eq('is_active', true).or('generator_id.is.null,generator_id.not.like.IM_P1_*').eq('concept_tag', r.tag);
       if (r.pts) { qy = qy.eq('points', r.pts); }   // pin point value so totals are exact
       if (r.chapter) { qy = qy.eq('chapter', r.chapter); }
       return qy.then(function(res){
@@ -10926,7 +10957,8 @@ function renderExamQuestion() {
   if (item.figure) { html += renderFigure(item.figure); }
   if (item.item_type === 'multiple_choice' && item.options) {
     html += '<div class="q-options" id="examOpt">';
-    item.options.forEach(function(opt, k) {
+    imOptOrder(item.prompt, item.options).forEach(function(k) {
+      var opt = item.options[k];
       var sel = (saved !== undefined && String(saved) === String(k)) ? ' sel' : '';
       html += '<button class="q-option' + sel + '" data-i="' + k + '">' + esc(opt) + '</button>';
     });
@@ -11129,7 +11161,7 @@ function loadProgress() {
       if (summaryHost) {
         if (bd.length) {
           summaryHost.innerHTML = '<div class="card" style="margin:0 0 12px;">'+
-            '<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Your score on each arena you\u2019ve played. The Arenas grade averages these across all '+ARENA_SLUGS.length+' arenas, so playing more raises it.</div>'+
+            '<div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Your score on each arena you\u2019ve played. The Arenas grade averages these across all '+(function(){ var c=(State.gradeCourse && State.gradeCourse.id===courseId) ? State.gradeCourse : null; return gradedArenaSlugs(c).length; })()+' graded arenas, so playing more raises it.</div>'+
             bd.map(function(a){
               return '<div class="arena-sum-row" data-arena="'+esc(a.slug)+'" style="display:flex;justify-content:space-between;gap:12px;padding:4px 0;border-bottom:1px solid var(--border);">'+
                 '<span>'+esc(a.title)+'</span>'+
@@ -11287,7 +11319,7 @@ function loadCompletion() {
    Resolves {course, comps:[[label, score0to1, weight, notTaken]], total} or null. */
 function computeCompletion(courseId, uid, opts) {
   return Promise.all([
-    sb.from('im_course').select('id,title,owner_id,is_self_study,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale').eq('id', courseId).maybeSingle(),
+    sb.from('im_course').select('id,title,owner_id,is_self_study,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas').eq('id', courseId).maybeSingle(),
     sb.from('im_chapter_progress').select('chapter,reading_done,quiz_passed,quiz_score').eq('student_id', uid).eq('course_id', courseId),
     sb.from('im_attempt').select('arena_slug,is_correct,created_at').eq('user_id', uid).eq('course_id', courseId),
     sb.from('im_exam').select('id,kind,title,total_points,item_ids,weight,attempt_scoring,is_manual').eq('course_id', courseId).eq('is_published', true),
@@ -11326,7 +11358,7 @@ function computeCompletion(courseId, uid, opts) {
     // 0), consistent with Reading and Arenas. Averaging only over attempted
     // quizzes would show 100% after a single perfect quiz. Capped at 100%.
     var quizzes = Math.min(1, quizN>0 ? (quizSum/14) : (quizzesPassed/14));
-    var arenaScore = computeArenaScore(arenas);
+    var arenaScore = computeArenaScore(arenas, gradedArenaSlugs(course));
     if(OV('reading')!==null){ reading=OV('reading'); }
     if(OV('quizzes')!==null){ quizzes=OV('quizzes'); }
     if(OV('arenas')!==null){ arenaScore=OV('arenas'); }
