@@ -7001,16 +7001,126 @@ function clearIntegrityLog(examId, modal){
   });
 }
 
+/* Integrity for courses on the new proctoring (px). Shows THIS exam's
+   sessions only (scoped by course and exam), with each student's
+   timeline, check-in photos, and video clips. Decisions and appeals stay
+   in px-review.html, which this links to already filtered to the exam. */
+function pxCourseOn(courseId){
+  var c=findCourse(courseId);
+  return !!(c && c.proctor_engine==='px') || (typeof PX_PILOT_COURSES!=='undefined' && PX_PILOT_COURSES.indexOf(String(courseId))!==-1);
+}
+function pxReviewHref(courseId, ext, title, sessionId){
+  var c=findCourse(courseId);
+  return 'px-review.html?course='+encodeURIComponent(courseId)+'&ctitle='+encodeURIComponent((c&&c.title)||'')+
+    (ext?('&exam='+encodeURIComponent(ext)+'&title='+encodeURIComponent(title||'')):'')+(sessionId?('&session='+encodeURIComponent(sessionId)):'');
+}
+function renderPxIntegrity(courseId, examId, examTitle, host){
+  var ext='im:'+courseId+':'+examId;
+  host.innerHTML=loadingCard();
+  sb.rpc('px_review_list',{ p_tenant:PX_TENANT, p_exam_ext_id:ext }).then(function(r){
+    if(r && r.error){ host.innerHTML='<div class="card empty">Could not load the proctoring records: '+esc(r.error.message)+'</div>'; return; }
+    var list=(r && r.data && r.data.sessions)?r.data.sessions:[];
+    if(!list.length){ host.innerHTML='<div style="font-size:13px;color:var(--text-muted);">No one has taken this exam under the new proctoring yet.</div>'; return; }
+    function st(s){ if(s.status==='active'){ return '<span class="tag violet">live</span>'; } var m={ submitted:'submitted', time_up:'time up', auto_flags:'auto-submitted (flags)', abandoned:'abandoned', instructor:'ended by you' }; return esc(m[s.end_reason]||s.end_reason||'ended'); }
+    var h='<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Student</th><th scope="col">Status</th><th scope="col">Flags</th><th scope="col">Risk</th><th scope="col">Decision</th><th scope="col"></th></tr></thead><tbody>';
+    list.forEach(function(s,i){
+      h+='<tr><th scope="row" style="font-weight:500;">'+esc(s.name||s.user)+(s.attempt_no>1?(' <span class="tag dim">attempt '+s.attempt_no+'</span>'):'')+'</th><td>'+st(s)+'</td>'+
+        '<td>'+(s.violations?('<span class="tag rose">'+s.violations+'</span>'):'0')+(s.agent_flags?(' <span class="tag amber" title="AI / automation signals">AI '+s.agent_flags+'</span>'):'')+'</td><td>'+esc(String(s.risk_score||0))+'</td>'+
+        '<td>'+(s.decision?esc(String(s.decision).replace('_',' ')):'<span class="tag dim">not reviewed</span>')+'</td>'+
+        '<td><button class="btn btn-ghost btn-sm" data-pxs="'+i+'">View</button></td></tr>';
+    });
+    h+='</tbody></table></div>';
+    host.innerHTML=h;
+    Array.prototype.forEach.call(host.querySelectorAll('[data-pxs]'), function(b){
+      b.addEventListener('click', function(){
+        var s=list[+b.getAttribute('data-pxs')];
+        renderPxSession(courseId, ext, examTitle, s, host, function(){ renderPxIntegrity(courseId, examId, examTitle, host); });
+      });
+    });
+  }, function(){ host.innerHTML='<div class="card empty">Could not load the proctoring records.</div>'; });
+}
+function renderPxSession(courseId, ext, examTitle, s, host, back){
+  host.innerHTML=loadingCard();
+  sb.rpc('px_session_detail',{ p_session:s.session_id }).then(function(r){
+    if(r && r.error){ host.innerHTML='<div class="card empty">'+esc(r.error.message)+'</div>'; return; }
+    var d=r.data||{};
+    function when(t){ if(!t){ return ''; } var x=new Date(t); return x.toLocaleString([], { month:'short', day:'numeric', hour:'numeric', minute:'2-digit', second:'2-digit' }); }
+    var evs=(d.events||[]).map(function(e){
+      var col=e.severity>=3?'var(--rose)':(e.severity>=2?'var(--amber)':'var(--text-subtle)');
+      return '<div style="font-size:12px;padding:3px 0;border-bottom:1px solid var(--border);"><span style="color:'+col+';">'+(e.severity>=2?'●':'○')+'</span> <b>'+esc(when(e.t))+'</b> '+esc(e.label||e.kind)+
+        (e.counted?' <span class="tag rose">counted</span>':'')+(e.agent?' <span class="tag amber">AI/automation</span>':'')+'</div>';
+    }).join('')||'<div style="font-size:12px;color:var(--text-muted);">No events.</div>';
+    host.innerHTML='<div class="inline-actions" style="justify-content:space-between;align-items:center;margin-bottom:8px;">'+
+      '<button class="btn btn-ghost btn-sm" id="pxBack">← All students</button>'+
+      '<a class="btn btn-ghost btn-sm" href="'+esc(pxReviewHref(courseId, ext, examTitle, s.session_id))+'" target="_blank" rel="noopener">Record a decision ↗</a></div>'+
+      '<div style="font-size:14px;font-weight:600;margin-bottom:2px;">'+esc(s.name||s.user)+'</div>'+
+      '<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Flags counted: '+(s.violations||0)+' · risk '+esc(String(s.risk_score||0))+'</div>'+
+      '<div style="font-size:12.5px;font-weight:600;margin:6px 0;">Check-in and evidence</div><div id="pxEv" style="display:flex;flex-wrap:wrap;gap:10px;">'+loadingCard()+'</div>'+
+      '<div style="font-size:12.5px;font-weight:600;margin:14px 0 6px;">Timeline</div><div style="max-height:260px;overflow:auto;">'+evs+'</div>';
+    $('pxBack').addEventListener('click', back);
+    var files=(d.evidence||[]).map(function(x){ return x.path; });
+    var box=$('pxEv');
+    if(!files.length){ box.innerHTML='<div style="font-size:12px;color:var(--text-muted);">No photos or recordings were saved for this session.</div>'; return; }
+    var ORDER={ id:0, glasses:1, room:2, clip:3, photo:4 };
+    var LABEL={ id:'ID photo', glasses:'Glasses check', room:'Room scan', clip:'Flag clip', photo:'Photo' };
+    function kind(p){ return p.split('/').pop().split('-')[0]; }
+    files.sort(function(a,b){ var ka=ORDER[kind(a)], kb=ORDER[kind(b)]; ka=(ka===undefined?9:ka); kb=(kb===undefined?9:kb); return ka!==kb ? ka-kb : (a<b?-1:(a>b?1:0)); });
+    var hasId=files.some(function(p){ return kind(p)==='id'; }), hasGl=files.some(function(p){ return kind(p)==='glasses'; });
+    var glassFail=(d.events||[]).some(function(e){ return e.kind==='glasses_capture_failed'; });
+    sb.storage.from('px-evidence').createSignedUrls(files, 3600).then(function(sr){
+      if(sr && sr.error){ box.innerHTML='<div class="card empty">Could not open the files: '+esc(sr.error.message)+'</div>'; return; }
+      var urls={}; ((sr && sr.data)?sr.data:[]).forEach(function(x){ if(x && x.signedUrl){ urls[x.path]=x.signedUrl; } });
+      var nPhotos=0, html='';
+      files.forEach(function(p){
+        var k=kind(p), u=urls[p], name=p.split('/').pop(), tm=/-(\d{12,})/.exec(name);
+        var cap=esc(LABEL[k]||k)+(tm?(' · '+esc(when(+tm[1]))):'');
+        var big=(k==='id'||k==='glasses'||k==='room');
+        if(k==='photo'){ nPhotos++; }
+        var hide=(k==='photo' && nPhotos>8)?' data-pxmore="1" style="display:none;"':'';
+        if(!u){ html+='<div'+hide+' style="font-size:11px;color:var(--text-muted);">'+cap+' (unavailable)</div>'; return; }
+        if(/\.(webm|mp4)$/.test(name)){
+          html+='<div'+hide+'><video controls playsinline preload="metadata" src="'+esc(u)+'" style="width:'+(big?300:220)+'px;height:'+(big?225:165)+'px;background:#000;border-radius:6px;object-fit:contain;display:block;"></video>'+
+            '<div style="font-size:11px;color:var(--text-muted);">'+cap+' · <a href="'+esc(u)+'" target="_blank" rel="noopener" style="color:var(--violet);">open video ↗</a></div></div>';
+        } else {
+          html+='<div'+hide+'><a href="'+esc(u)+'" target="_blank" rel="noopener"><img src="'+esc(u)+'" alt="'+esc(LABEL[k]||k)+'" loading="lazy" style="width:'+(big?300:120)+'px;height:'+(big?225:90)+'px;object-fit:'+(big?'contain':'cover')+';border-radius:6px;background:#000;display:block;"></a>'+
+            '<div style="font-size:11px;color:var(--text-muted);">'+cap+'</div></div>';
+        }
+      });
+      var notes='';
+      if(!hasId){ notes+='<div style="font-size:12px;color:var(--amber);">No ID photo was saved for this session.</div>'; }
+      if(!hasGl && glassFail){ notes+='<div style="font-size:12px;color:var(--amber);">The glasses photo could not be saved (a storage rule refused it before Dec 3, 2026; fixed).</div>'; }
+      box.innerHTML=html+(nPhotos>8?('<div style="flex-basis:100%;"><button class="btn btn-ghost btn-sm" id="pxMore">Show all '+nPhotos+' photos</button></div>'):'')+(notes?('<div style="flex-basis:100%;">'+notes+'</div>'):'');
+      if($('pxMore')){ $('pxMore').addEventListener('click', function(){ Array.prototype.forEach.call(box.querySelectorAll('[data-pxmore]'), function(x){ x.style.display=''; }); $('pxMore').style.display='none'; }); }
+    }, function(){ box.innerHTML='<div class="card empty">Could not open the files.</div>'; });
+  }, function(){ host.innerHTML='<div class="card empty">Could not load this session.</div>'; });
+}
 function openIntegrityLog(examId){
   var m=document.createElement('div'); m.className='modal-bg';
   m.innerHTML='<div class="modal" style="max-width:680px;"><h2>Exam integrity log</h2>'+
     '<p style="font-size:12.5px;color:var(--text-muted);">Soft-proctoring flags recorded during this exam (fullscreen exits, tab switches, blocked copy/paste, webcam). Treat these as a signal worth a closer look \u2014 not proof of misconduct.</p>'+
+    '<div id="intgPx"></div>'+
     '<div id="intgBody">'+loadingCard()+'</div>'+
-    '<p style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">Courses on the new proctoring (camera photos, AI-agent checks, decisions and appeals) are reviewed in <a href="px-review.html" target="_blank" rel="noopener" style="color:var(--violet);text-decoration:underline;">Proctoring review ↗</a>.</p>'+
+    '<p style="font-size:12.5px;color:var(--text-muted);margin-top:10px;">Decisions and student appeals are recorded in <a id="intgPxLink" href="px-review.html" target="_blank" rel="noopener" style="color:var(--violet);text-decoration:underline;">Proctoring review ↗</a> (opens filtered to this exam).</p>'+
     '<div class="inline-actions" style="justify-content:space-between;margin-top:12px;"><button class="btn btn-danger btn-sm" id="intgClear">Clear log + snapshots</button><button class="btn btn-ghost btn-sm" id="intgClose">Close</button></div></div>';
   document.body.appendChild(m);
   $('intgClose').addEventListener('click', function(){ document.body.removeChild(m); });
   $('intgClear').addEventListener('click', function(){ clearIntegrityLog(examId, m); });
+  // Courses on the new proctoring: this exam's records (photos, videos, timeline),
+  // scoped to this course and exam. Older records from the previous proctoring
+  // (if any) still show below.
+  var cid=State.teachCourseId;
+  if(pxCourseOn(cid)){
+    m.querySelector('.modal').style.maxWidth='860px';
+    $('intgPxLink').href=pxReviewHref(cid, 'im:'+cid+':'+examId, 'Exam', null);
+    $('intgPx').innerHTML='<div style="font-size:13px;font-weight:600;margin:4px 0 8px;">Proctoring records</div><div id="intgPxBody"></div><div style="font-size:12.5px;font-weight:600;margin:16px 0 6px;color:var(--text-muted);">Earlier records (previous proctoring)</div>';
+    sb.from('im_exam').select('title').eq('id',examId).maybeSingle().then(function(er){
+      var etitle=(er && er.data && er.data.title) ? er.data.title : 'Exam';
+      if($('intgPxLink')){ $('intgPxLink').href=pxReviewHref(cid, 'im:'+cid+':'+examId, etitle, null); }
+      if($('intgPxBody')){ renderPxIntegrity(cid, examId, etitle, $('intgPxBody')); }
+    }, function(){ if($('intgPxBody')){ renderPxIntegrity(cid, examId, 'Exam', $('intgPxBody')); } });
+  } else {
+    $('intgPxLink').href=pxReviewHref(cid, null, null, null);
+  }
   // delegate rendering to the shared proctoring module
   if(typeof MNProctor!=='undefined'){ MNProctor.renderIntegrityLog(examId, $('intgBody')); }
 }
