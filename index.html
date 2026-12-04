@@ -725,6 +725,18 @@ function arenaBreakdown(rows){
 // sessions: [{ id, quiz_points, base_points }]  checkins: [{ session_id, present, quiz_score }]
 // presenceShare (0..1): how much of the attendance grade is presence vs the pop quiz.
 // Returns { score, presenceRate, quizRate, nSessions, presentN } or null if no sessions.
+/* Instructor-typed component overrides (im_80): rows {component, pct 0-100}
+   -> map component -> fraction 0..1. Used by the gradebook, My Grades, and the
+   certificate so all three always agree. Empty map when none are set. */
+function gcoMap(rows){
+  var m={};
+  (rows||[]).forEach(function(o){
+    if(!o || !o.component){ return; }
+    var v=Number(o.pct); if(isNaN(v)){ return; }
+    m[o.component]=Math.max(0, Math.min(1, v/100));
+  });
+  return m;
+}
 function computeAttendanceScore(sessions, checkins, presenceShare, enrolledAtMs){
   sessions = sessions || []; checkins = checkins || [];
   // Only count sessions from when the student joined onward, so a late enrollee
@@ -2398,7 +2410,8 @@ function renderGradebook(host){
         sb.from('im_manual_exam_score').select('student_id,exam_id,points').eq('course_id',State.teachCourseId),
         sb.from('im_quiz_deadline').select('chapter,closes_at').eq('course_id',State.teachCourseId),
         sb.from('im_arena_deadline').select('arena_slug,closes_at').eq('course_id',State.teachCourseId),
-        fetchAllChapterProgress()
+        fetchAllChapterProgress(),
+        sb.from('im_grade_component_override').select('student_id,component,pct,note').eq('course_id',State.teachCourseId)
       ]), 'assignments and arenas', 20000).then(function(ar){
         var aRows=ar[0].data?ar[0].data:[];
         var subs=ar[1].data?ar[1].data:[];
@@ -2535,7 +2548,14 @@ function renderGradebook(host){
         var due={ now:_now, chapters:_dueCh.length, arenas:_dueAr.length, sessions:_dueSess.length,
                   asgPoints:_dueAsgPts, read:dueRead, quiz:dueQuiz, arenaPts:dueArenaPts,
                   att:dueAttOf, asgEarn:dueAsgEarn };
-        buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overrideOf,arenaScoreOf,examPossible,attScoreOf,arenaPerfOf,asgProjectedOf,due);
+        // Per-component overrides typed in the gradebook (im_80). If the table
+        // is not installed the query errors and the map stays empty.
+        var compOvr={};
+        ((ar[12] && !ar[12].error && ar[12].data) ? ar[12].data : []).forEach(function(o){
+          if(!compOvr[o.student_id]){ compOvr[o.student_id]={}; }
+          compOvr[o.student_id][o.component]={ pct:Number(o.pct), note:o.note||'' };
+        });
+        buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overrideOf,arenaScoreOf,examPossible,attScoreOf,arenaPerfOf,asgProjectedOf,due,compOvr);
       }, function(err){
         host.innerHTML='<div class="card empty">Could not load parts of the gradebook ('+esc(String(err&&err.message?err.message:err))+'). Exam and quiz scores may still be shown \u2014 try reloading.</div>';
       });
@@ -2643,9 +2663,9 @@ function openGradeScaleEditor(c, host){
   });
 }
 
-function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overrideOf,arenaScoreOf,examPossible,attScoreOf,arenaPerfOf,asgProjectedOf,due){
+function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overrideOf,arenaScoreOf,examPossible,attScoreOf,arenaPerfOf,asgProjectedOf,due,compOvr){
   try {
-  asgScore = asgScore || {}; overrideOf = overrideOf || {}; arenaScoreOf = arenaScoreOf || {}; examPossible = examPossible || {}; attScoreOf = attScoreOf || {}; arenaPerfOf = arenaPerfOf || {}; asgProjectedOf = asgProjectedOf || {};
+  asgScore = asgScore || {}; overrideOf = overrideOf || {}; arenaScoreOf = arenaScoreOf || {}; examPossible = examPossible || {}; attScoreOf = attScoreOf || {}; arenaPerfOf = arenaPerfOf || {}; asgProjectedOf = asgProjectedOf || {}; compOvr = compOvr || {};
   due = due || { now:Date.now(), chapters:0, arenas:0, sessions:0, asgPoints:0, read:{}, quiz:{}, arenaPts:{}, att:{}, asgEarn:{} };
   if(rows.length===0){ host.innerHTML='<div class="card empty">No enrolled students yet. Share the join code <span class="pill-code">'+esc(c.join_code)+'</span> so students can join.</div>'; return; }
   // Effective point total for an exam (falls back to question count).
@@ -2658,14 +2678,26 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
     return (e.kind==='final') ? (weights.final||0) : (weights.midterm||0);
   }
   var computed=rows.map(function(r){
-    var reading=r.chapters_read/14;
-    var quizzes=(r.quizzes_scored&&Number(r.quizzes_scored)>0)?(Number(r.quiz_score_sum)/14):(r.quizzes_passed/14); // avg quiz score /14, matches student My Grades (im_64)
+    // Out of 14 chapters, capped at 100%: students who also did chapters 15-17
+    // no longer show more than 100% (instructor's choice, Dec 2026).
+    var reading=Math.min(1, r.chapters_read/14);
+    var quizzes=Math.min(1, (r.quizzes_scored&&Number(r.quizzes_scored)>0)?(Number(r.quiz_score_sum)/14):(r.quizzes_passed/14)); // avg quiz score /14, matches student My Grades (im_64)
     var arenas=(arenaScoreOf[r.student_id]!==undefined)?arenaScoreOf[r.student_id]:0;
+    // Instructor-typed component overrides (im_80) replace the computed value.
+    var ovc=compOvr[r.student_id]||{};
+    function OV(k){ var o=ovc[k]; if(!o){ return null; } var v=Number(o.pct); return isNaN(v)?null:Math.max(0,Math.min(1,v/100)); }
+    var rawComp={ reading:reading, quizzes:quizzes, arenas:arenas };
+    if(OV('reading')!==null){ reading=OV('reading'); }
+    if(OV('quizzes')!==null){ quizzes=OV('quizzes'); }
+    if(OV('arenas')!==null){ arenas=OV('arenas'); }
     // renormalize weights over available components
     var attend=(attScoreOf[r.student_id]!==undefined&&attScoreOf[r.student_id]!==null)?attScoreOf[r.student_id]:null;
+    rawComp.attendance=attend;
+    if(OV('attendance')!==null){ attend=OV('attendance'); }
     var comps=[['reading',reading,weights.reading],['quizzes',quizzes,weights.quizzes],['arenas',arenas,weights.arenas]];
     if(attend!==null && weights.attendance>0){ comps.push(['attendance',attend,weights.attendance]); }
     var asgProj=(asgProjectedOf[r.student_id]!==undefined&&asgProjectedOf[r.student_id]!==null)?asgProjectedOf[r.student_id]:null;
+    if(OV('assignments')!==null){ asgProj=OV('assignments'); }
     if(asgProj!==null && weights.assignments>0){ comps.push(['assignments', asgProj, weights.assignments]); }
     // one component per published exam, each on its own weight
     var examScores={}; // examId -> fraction (or null)
@@ -2677,28 +2709,37 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
       var poss=(examPossible[r.student_id]&&examPossible[r.student_id][e.id]!==undefined&&examPossible[r.student_id][e.id]>0)?examPossible[r.student_id][e.id]:pts;
       var frac=(poss>0 && raw!==null)?(raw/poss):null;
       if(frac!==null && frac>1){ frac=1; }
+      rawComp['exam:'+e.id]=frac;
+      if(OV('exam:'+e.id)!==null){ frac=OV('exam:'+e.id); }
       examScores[e.id]=frac;
       if(frac!==null){ comps.push(['exam:'+e.id, frac, examWeight(e)]); }
     });
     var wsum=comps.reduce(function(s,x){return s+x[2];},0);
     var total=wsum>0?comps.reduce(function(s,x){return s+x[1]*x[2];},0)/wsum:0;
     var asg=(asgScore[r.student_id]!==undefined&&asgScore[r.student_id]!==null)?asgScore[r.student_id]:null;
+    rawComp.assignments=asg;
+    if(OV('assignments')!==null){ asg=OV('assignments'); }
     var ovr=overrideOf[r.student_id]?overrideOf[r.student_id]:null;
     var finalPct = ovr ? (Number(ovr.pct)/100) : total;
     // ---- LETTER BASIS: performance on everything DUE SO FAR. Each component
     // is scored over the whole due set -- the same denominator for every
     // student in the section -- and work the student did not do counts as 0.
     // See dueWeightedPct for the deadline used by each component.
+    // An override counts as the student's fraction of everything due.
     var dparts=[
-      { key:'Reading', w:weights.reading, n:due.chapters, earned:(due.read[r.student_id]||0) },
-      { key:'Quizzes', w:weights.quizzes, n:due.chapters, earned:(due.quiz[r.student_id]||0) },
-      { key:'Arenas',  w:weights.arenas,  n:due.arenas,   earned:(due.arenaPts[r.student_id]||0) }
+      { key:'Reading', w:weights.reading, n:due.chapters, earned:(OV('reading')!==null ? OV('reading')*due.chapters : (due.read[r.student_id]||0)) },
+      { key:'Quizzes', w:weights.quizzes, n:due.chapters, earned:(OV('quizzes')!==null ? OV('quizzes')*due.chapters : (due.quiz[r.student_id]||0)) },
+      { key:'Arenas',  w:weights.arenas,  n:due.arenas,   earned:(OV('arenas')!==null ? OV('arenas')*due.arenas : (due.arenaPts[r.student_id]||0)) }
     ];
-    if(due.sessions>0 && due.att[r.student_id]!==null && due.att[r.student_id]!==undefined){
+    if(OV('attendance')!==null){
+      dparts.push({ key:'Attendance', w:weights.attendance, n:1, earned:OV('attendance') });
+    } else if(due.sessions>0 && due.att[r.student_id]!==null && due.att[r.student_id]!==undefined){
       dparts.push({ key:'Attendance', w:weights.attendance, n:1, earned:due.att[r.student_id] });
     }
     if(due.asgPoints>0){
-      dparts.push({ key:'Assignments', w:weights.assignments, n:due.asgPoints, earned:(due.asgEarn[r.student_id]||0) });
+      dparts.push({ key:'Assignments', w:weights.assignments, n:due.asgPoints, earned:(OV('assignments')!==null ? OV('assignments')*due.asgPoints : (due.asgEarn[r.student_id]||0)) });
+    } else if(OV('assignments')!==null){
+      dparts.push({ key:'Assignments', w:weights.assignments, n:1, earned:OV('assignments') });
     }
     gradedExams.forEach(function(e){
       var f=examScores[e.id];
@@ -2712,9 +2753,11 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
     // Kept for reference and the Detail window: the OLD basis, performance on
     // whatever the student chose to attempt. No longer drives the letter.
     var pcomps=[];
-    if(r.chapters_read>0 && weights.reading>0){ pcomps.push([reading, weights.reading]); }
-    if(r.quizzes_scored&&Number(r.quizzes_scored)>0 && weights.quizzes>0){ var _qp=Number(r.quiz_score_sum)/Number(r.quizzes_scored); if(_qp>1){_qp=1;} pcomps.push([_qp, weights.quizzes]); }
-    if(arenaPerfOf[r.student_id]!==undefined && arenaPerfOf[r.student_id]!==null && weights.arenas>0){ pcomps.push([arenaPerfOf[r.student_id], weights.arenas]); }
+    if((r.chapters_read>0 || OV('reading')!==null) && weights.reading>0){ pcomps.push([reading, weights.reading]); }
+    if(OV('quizzes')!==null && weights.quizzes>0){ pcomps.push([OV('quizzes'), weights.quizzes]); }
+    else if(r.quizzes_scored&&Number(r.quizzes_scored)>0 && weights.quizzes>0){ var _qp=Number(r.quiz_score_sum)/Number(r.quizzes_scored); if(_qp>1){_qp=1;} pcomps.push([_qp, weights.quizzes]); }
+    if(OV('arenas')!==null && weights.arenas>0){ pcomps.push([OV('arenas'), weights.arenas]); }
+    else if(arenaPerfOf[r.student_id]!==undefined && arenaPerfOf[r.student_id]!==null && weights.arenas>0){ pcomps.push([arenaPerfOf[r.student_id], weights.arenas]); }
     if(attend!==null && weights.attendance>0){ pcomps.push([attend, weights.attendance]); }
     if(asg!==null && weights.assignments>0){ pcomps.push([asg, weights.assignments]); }
     gradedExams.forEach(function(e){ if(examScores[e.id]!==null && examScores[e.id]!==undefined){ pcomps.push([examScores[e.id], examWeight(e)]); } });
@@ -2724,11 +2767,12 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
     return { sid:r.student_id, email:r.email, name:r.full_name, sub:r.sub_status, reading:reading, quizzes:quizzes, arenas:arenas, attendance:attend,
       practice:(r.practice_attempts>0?r.practice_correct/r.practice_attempts:null),
       examScores:examScores, assignments:asg, computed:total, override:ovr, finalPct:finalPct, perfPct:perfPct,
-      duePct:duePct, dueParts:dparts, letterBasis:letterBasis };
+      duePct:duePct, dueParts:dparts, letterBasis:letterBasis, ovc:ovc, rawComp:rawComp };
   });
   var html='<div style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">'+
     '<div style="font-size:12.5px;color:var(--text-muted);max-width:620px;"><b>To date</b> is the number the <b>Letter</b> comes from: performance on everything whose deadline has passed, with work not done counted as 0, so every student is marked out of the same total. <b>Weighted</b> projects the whole course instead \u2014 work not yet due also counts as 0 there, so it stays low early in the term. <b>Assignments</b> are shown for reference; to fold them (or participation) into a student\u2019s final grade, use the <b>Override</b> column \u2014 an entered override becomes the Final grade, the Letter, and what the CSV exports.</div>'+
-    '<button class="btn btn-ghost btn-sm" id="gsBtn">Grade scale</button> <button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button></div>';
+    '<button class="btn btn-ghost btn-sm" id="gsBtn">Grade scale</button> <button class="btn btn-ghost btn-sm" id="attImpBtn">Import attendance CSV</button> <button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button></div>'+
+    '<div style="font-size:12px;color:var(--text-subtle);margin:-6px 0 10px;">Click any score to type in a grade for that student. Edited cells are marked <span class="tag violet">edited</span>; removing the edit restores the computed score.</div>';
   // build dynamic exam column headers (one per published exam)
   var examCols=gradedExams.map(function(e){
     var w=examWeight(e); var wpc=(w!==null&&w!==undefined)?(' '+Math.round(w*100)+'%'):'';
@@ -2749,15 +2793,20 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
   var examHeadHtml=examCols.map(function(col){ return '<th scope="col">'+col.label+'</th>'; }).join('');
   var gscale=effectiveGradeScale(c);
   html+='<div class="tbl-wrap"><table class="tbl"><thead><tr>'+sTh('Student','name')+'<th scope="col">Sub</th>'+sTh('Reading','reading')+sTh('Quizzes','quizzes')+sTh('Arenas','arenas')+sTh('Attend','attendance')+sTh('Assign','assignments')+examHeadHtml+sTh('Weighted','computed')+sTh('To date','duePct')+'<th scope="col">Override %</th>'+sTh('Final','finalPct')+'<th scope="col" title="Auto letter from the grade scale">Letter</th>'+'<th scope="col"></th></tr></thead><tbody>';
+  // Clickable score cell (opens the per-cell editor). 'edited' marks an override.
+  function gcell(g, key, inner){
+    var o=g.ovc&&g.ovc[key];
+    return '<td data-gcell="'+esc(key)+'" data-gsid="'+esc(g.sid)+'" title="Click to edit'+(o&&o.note?(' \u2014 '+esc(o.note)):'')+'" style="cursor:pointer;">'+inner+(o?' <span class="tag violet">edited</span>':'')+'</td>';
+  }
   computed.forEach(function(g){
     var examCells=examCols.map(function(col){
       var f=g.examScores[col.id];
-      return '<td>'+(f===null||f===undefined?'<span class="tag dim">--</span>':pct(f))+'</td>';
+      return gcell(g, 'exam:'+col.id, (f===null||f===undefined?'<span class="tag dim">--</span>':pct(f)));
     }).join('');
     html+='<tr><th scope="row" style="font-weight:500;">'+esc(g.name||g.email)+'</th><td>'+subTag(g.sub)+'</td>'+
-      '<td>'+pct(g.reading)+'</td><td>'+pct(g.quizzes)+'</td><td>'+pct(g.arenas)+'</td>'+
-      '<td>'+(g.attendance===null||g.attendance===undefined?'<span class="tag dim">--</span>':pct(g.attendance))+'</td>'+
-      '<td>'+(g.assignments===null?'<span class="tag dim">--</span>':pct(g.assignments))+'</td>'+
+      gcell(g,'reading',pct(g.reading))+gcell(g,'quizzes',pct(g.quizzes))+gcell(g,'arenas',pct(g.arenas))+
+      gcell(g,'attendance',(g.attendance===null||g.attendance===undefined?'<span class="tag dim">--</span>':pct(g.attendance)))+
+      gcell(g,'assignments',(g.assignments===null?'<span class="tag dim">--</span>':pct(g.assignments)))+
       examCells+
       '<td>'+pct(g.computed)+'</td>'+
       '<td style="font-weight:600;" title="performance on work due so far">'+((g.duePct===null||g.duePct===undefined)?'<span class="tag dim">--</span>':pct(g.duePct))+'</td>'+
@@ -2777,6 +2826,14 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
   });
   if($('gsBtn')){ $('gsBtn').addEventListener('click', function(){ openGradeScaleEditor(c, host); }); }
   $('csvBtn').addEventListener('click', function(){ exportCSV(c,computed,examCols); });
+  if($('attImpBtn')){ $('attImpBtn').addEventListener('click', function(){ openAttendanceImport(c, host, computed); }); }
+  Array.prototype.forEach.call(host.querySelectorAll('[data-gcell]'), function(td){
+    td.addEventListener('click', function(){
+      var sid=td.getAttribute('data-gsid'), key=td.getAttribute('data-gcell');
+      var gObj=null; for(var i=0;i<computed.length;i++){ if(computed[i].sid===sid){ gObj=computed[i]; break; } }
+      if(gObj){ openGradeCellEditor(c, host, gObj, key, gradedExams); }
+    });
+  });
   Array.prototype.forEach.call(host.querySelectorAll('[data-saveovr]'), function(b){ b.addEventListener('click', function(){
     var sid=b.getAttribute('data-saveovr');
     var v=$('ovr-'+sid).value;
@@ -2899,6 +2956,255 @@ function openGradeBreakdown(courseId, studentId, studentName, g, weights, graded
     html+='</tbody></table>';
     b.innerHTML=html;
   }, function(){ var b=$('bdBody'); if(b){ b.innerHTML='<div class="card empty">Could not load correct-answer detail.</div>'; } });
+}
+/* ====================================================================
+   GRADEBOOK CELL EDITOR (im_80). Click a score -> type a percentage for
+   that one component of that one student. Stored in
+   im_grade_component_override and used instead of the computed value by
+   the gradebook, the student's My Grades, and the certificate. Removing
+   it restores the computed score; no underlying record is changed.
+   Attendance also lists each attendance quiz (editable score), and a
+   paper exam can take its points directly (im_manual_exam_score).
+   ==================================================================== */
+function openGradeCellEditor(c, host, g, key, gradedExams){
+  var exam=null;
+  if(key.indexOf('exam:')===0){ var eid=key.slice(5); (gradedExams||[]).forEach(function(e){ if(e.id===eid){ exam=e; } }); }
+  var labels={ reading:'Reading', quizzes:'Quizzes', arenas:'Arenas', attendance:'Attendance', assignments:'Assignments' };
+  var label=exam?(exam.title||(exam.kind==='final'?'Final':'Midterm')):(labels[key]||key);
+  var raw=g.rawComp?g.rawComp[key]:null;
+  var cur=g.ovc?g.ovc[key]:null;
+  function fp(x){ return (x===null||x===undefined||isNaN(x))?'—':(Math.round(x*1000)/10)+'%'; }
+  var m=document.createElement('div'); m.className='modal-bg';
+  m.innerHTML='<div class="modal" style="max-width:560px;"><h2 style="margin-bottom:2px;">'+esc(label)+'</h2>'+
+    '<div style="font-size:13px;color:var(--text-muted);margin-bottom:12px;">'+esc(g.name||g.email||'Student')+(g.email&&g.name?(' · '+esc(g.email)):'')+'</div>'+
+    '<div id="gceExtra"></div>'+
+    '<div class="card" style="padding:12px;margin:10px 0;">'+
+      '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">Computed score: <b>'+fp(raw)+'</b>'+(cur?(' · currently set to <b>'+(Math.round(cur.pct*10)/10)+'%</b>'):'')+'</div>'+
+      '<div class="row2" style="gap:10px;align-items:flex-end;">'+
+        '<div class="field" style="margin:0;width:150px;"><label>Grade for '+esc(label)+' (%)</label><input id="gcePct" type="number" min="0" max="100" step="0.1" value="'+(cur?esc(String(cur.pct)):'')+'" placeholder="0–100"></div>'+
+        '<div class="field" style="margin:0;flex:1;"><label>Note (optional, only staff see it)</label><input id="gceNote" value="'+(cur&&cur.note?esc(cur.note):'')+'" placeholder="e.g. excused absence"></div>'+
+      '</div>'+
+      '<div style="font-size:11.5px;color:var(--text-subtle);margin-top:6px;">This replaces the computed '+esc(label)+' score for this student everywhere grades are shown (gradebook, the student’s My Grades, the certificate).</div>'+
+    '</div>'+
+    '<div id="gceMsg" class="msg"></div>'+
+    '<div class="inline-actions" style="justify-content:space-between;margin-top:10px;">'+
+      '<span>'+(cur?'<button class="btn btn-ghost btn-sm" id="gceClear">Remove edit (use computed)</button>':'')+'</span>'+
+      '<span><button class="btn btn-ghost" id="gceCancel">Cancel</button> <button class="btn btn-primary" id="gceSave">Save grade</button></span>'+
+    '</div></div>';
+  $('modalHost').appendChild(m);
+  function close(){ $('modalHost').innerHTML=''; }
+  function err(t){ var x=$('gceMsg'); x.className='msg err'; x.textContent=t; }
+  function done(){ close(); renderGradebook(host); }
+  $('gceCancel').addEventListener('click', close);
+  m.addEventListener('click', function(e){ if(e.target===m){ close(); } });
+  if($('gceClear')){ $('gceClear').addEventListener('click', function(){
+    $('gceClear').disabled=true;
+    sb.from('im_grade_component_override').delete().eq('course_id',c.id).eq('student_id',g.sid).eq('component',key).then(function(r){
+      if(r&&r.error){ $('gceClear').disabled=false; err(r.error.message); return; } done();
+    }, function(){ $('gceClear').disabled=false; err('Could not remove the edit.'); });
+  }); }
+  $('gceSave').addEventListener('click', function(){
+    var v=$('gcePct').value.trim();
+    if(v===''){ err('Type a percentage between 0 and 100, or use “Remove edit” to go back to the computed score.'); return; }
+    var n=parseFloat(v); if(isNaN(n)||n<0||n>100){ err('The grade must be between 0 and 100.'); return; }
+    $('gceSave').disabled=true;
+    sb.from('im_grade_component_override').upsert({ course_id:c.id, student_id:g.sid, component:key, pct:n,
+      note:($('gceNote').value.trim()||null), set_by:State.user.id, updated_at:new Date().toISOString() },
+      { onConflict:'course_id,student_id,component' }).then(function(r){
+      $('gceSave').disabled=false;
+      if(r&&r.error){ err(String(r.error.message||'').indexOf('im_grade_component_override')>=0?'Grade editing is not installed yet (im_80_gradebook_edit.sql).':r.error.message); return; }
+      done();
+    }, function(){ $('gceSave').disabled=false; err('Could not save.'); });
+  });
+
+  var extra=$('gceExtra');
+  // Paper exam: enter the points directly (same record the Scores screen writes).
+  if(exam && exam.is_manual && Number(exam.total_points)>0){
+    extra.innerHTML='<div class="card" style="padding:12px;"><div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Paper exam points</div>'+
+      '<div class="row2" style="gap:10px;align-items:flex-end;"><div class="field" style="margin:0;width:150px;"><label>Points (out of '+esc(String(exam.total_points))+')</label><input id="gcePts" type="number" min="0" step="0.5" placeholder="loading…"></div>'+
+      '<button class="btn btn-ghost btn-sm" id="gcePtsSave">Save points</button></div>'+
+      '<div style="font-size:11.5px;color:var(--text-subtle);margin-top:6px;">Sets the exam score itself (leave blank and save to clear it). Use the percentage box below only to override the exam grade instead.</div></div>';
+    sb.from('im_manual_exam_score').select('points').eq('exam_id',exam.id).eq('student_id',g.sid).maybeSingle().then(function(r){
+      var inp=$('gcePts'); if(!inp){ return; } inp.placeholder='—'; if(r&&r.data&&r.data.points!==null&&r.data.points!==undefined){ inp.value=r.data.points; }
+    });
+    $('gcePtsSave').addEventListener('click', function(){
+      var raw2=$('gcePts').value.trim(), b=$('gcePtsSave'); b.disabled=true;
+      var op;
+      if(raw2===''){ op=sb.from('im_manual_exam_score').delete().eq('exam_id',exam.id).eq('student_id',g.sid); }
+      else { var pts=parseFloat(raw2); if(isNaN(pts)||pts<0){ b.disabled=false; err('Points must be 0 or more.'); return; }
+        op=sb.from('im_manual_exam_score').upsert([{ exam_id:exam.id, student_id:g.sid, course_id:c.id, points:pts, updated_by:State.user.id, updated_at:new Date().toISOString() }],{onConflict:'exam_id,student_id'}); }
+      op.then(function(r){ b.disabled=false; if(r&&r.error){ err(r.error.message); return; } done(); }, function(){ b.disabled=false; err('Could not save the points.'); });
+    });
+  }
+  // Attendance: each attendance quiz, with this student's score.
+  if(key==='attendance'){
+    extra.innerHTML='<div class="card" style="padding:12px;">'+loadingCard()+'</div>';
+    sb.from('im_attendance_session').select('id,title,quiz_points,created_at').eq('course_id',c.id).gt('quiz_points',0).order('created_at',{ascending:true}).then(function(sr){
+      var sess=(sr&&sr.data)?sr.data:[];
+      if(!sess.length){ extra.innerHTML='<div class="card" style="padding:12px;font-size:12.5px;color:var(--text-muted);">No attendance quizzes on file yet. Use <b>Import attendance CSV</b> on the gradebook to load them, or type an Attendance grade below.</div>'; return; }
+      sb.from('im_attendance_checkin').select('session_id,quiz_score').eq('user_id',g.sid).in('session_id',sess.map(function(x){return x.id;})).then(function(cr){
+        var mine={}; ((cr&&cr.data)?cr.data:[]).forEach(function(x){ mine[x.session_id]=x.quiz_score; });
+        var h='<div class="card" style="padding:12px;"><div style="font-size:12.5px;font-weight:600;margin-bottom:6px;">Attendance quizzes</div><table class="data-table"><thead><tr><th scope="col">Quiz</th><th scope="col">Score</th><th scope="col">Out of</th></tr></thead><tbody>';
+        sess.forEach(function(x){
+          var v=(mine[x.id]!==undefined&&mine[x.id]!==null)?mine[x.id]:'';
+          h+='<tr><th scope="row" style="font-weight:400;">'+esc(x.title||'Attendance quiz')+'</th><td><input type="number" min="0" step="0.5" data-attsess="'+esc(x.id)+'" data-orig="'+esc(String(v))+'" value="'+esc(String(v))+'" style="width:80px;" placeholder="—"></td><td>'+esc(String(Number(x.quiz_points)))+'</td></tr>';
+        });
+        h+='</tbody></table><div class="inline-actions" style="margin-top:8px;justify-content:space-between;align-items:center;"><span style="font-size:11.5px;color:var(--text-subtle);">Blank = no score (counts as 0).</span><button class="btn btn-ghost btn-sm" id="gceAttSave">Save quiz scores</button></div></div>';
+        extra.innerHTML=h;
+        $('gceAttSave').addEventListener('click', function(){
+          var b=$('gceAttSave'); var calls=[];
+          Array.prototype.forEach.call(extra.querySelectorAll('[data-attsess]'), function(inp){
+            var nv=inp.value.trim(), ov=inp.getAttribute('data-orig');
+            if(nv===ov){ return; }
+            var sc=(nv==='')?null:parseFloat(nv);
+            if(sc!==null && (isNaN(sc)||sc<0)){ return; }
+            calls.push(sb.rpc('im_att_set_score',{ p_session:inp.getAttribute('data-attsess'), p_student:g.sid, p_score:sc }));
+          });
+          if(!calls.length){ err('No quiz scores were changed.'); return; }
+          b.disabled=true;
+          Promise.all(calls).then(function(rs){
+            var bad=rs.filter(function(r){ return r&&r.error; });
+            b.disabled=false;
+            if(bad.length){ err(bad[0].error.message); return; }
+            done();
+          }, function(){ b.disabled=false; err('Could not save the quiz scores.'); });
+        });
+      });
+    });
+  }
+}
+/* ====================================================================
+   IMPORT ATTENDANCE QUIZZES FROM CSV (im_80 / im_att_import). One row per
+   student (matched by email, or by name if there is no email column),
+   one column per attendance quiz. Each selected column becomes an
+   attendance quiz in the course; blank cells count as 0. Adds new
+   quizzes only -- existing attendance records are never changed.
+   ==================================================================== */
+function imParseCSV(text){
+  var rows=[], row=[], f='', q=false, i, ch;
+  text=String(text||'').replace(/^﻿/,'');
+  for(i=0;i<text.length;i++){
+    ch=text.charAt(i);
+    if(q){
+      if(ch==='"'){ if(text.charAt(i+1)==='"'){ f+='"'; i++; } else { q=false; } }
+      else { f+=ch; }
+    } else if(ch==='"'){ q=true; }
+    else if(ch===','){ row.push(f); f=''; }
+    else if(ch==='\n' || ch==='\r'){
+      if(ch==='\r' && text.charAt(i+1)==='\n'){ i++; }
+      row.push(f); f=''; if(row.length>1 || row[0]!==''){ rows.push(row); } row=[];
+    } else { f+=ch; }
+  }
+  row.push(f); if(row.length>1 || row[0]!==''){ rows.push(row); }
+  return rows;
+}
+function imNormName(x){
+  x=String(x||'').toLowerCase().replace(/\s+/g,' ').trim();
+  if(x.indexOf(',')>0){ var p=x.split(','); x=(p.slice(1).join(' ').trim()+' '+p[0].trim()).trim(); }
+  return x.replace(/[^a-z0-9 ]/g,'').replace(/\s+/g,' ');
+}
+function openAttendanceImport(c, host, roster){
+  var m=document.createElement('div'); m.className='modal-bg';
+  m.innerHTML='<div class="modal" style="max-width:760px;"><h2>Import attendance quizzes</h2>'+
+    '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Upload a CSV with one row per student and one column per attendance quiz. Students are matched by <b>email</b> (or by name if the file has no email column). Each quiz you select is added to <b>'+esc(c.title||'this course')+'</b>; a blank cell counts as 0 for that student. Existing records are not changed.</div>'+
+    '<div class="field"><label>CSV file</label><input type="file" id="aiFile" accept=".csv,text/csv"></div>'+
+    '<div id="aiBody"></div><div id="aiMsg" class="msg"></div>'+
+    '<div class="inline-actions" style="justify-content:flex-end;margin-top:10px;"><button class="btn btn-ghost" id="aiCancel">Cancel</button> <button class="btn btn-primary" id="aiGo" disabled>Import</button></div></div>';
+  $('modalHost').appendChild(m);
+  function close(){ $('modalHost').innerHTML=''; }
+  function msg(t, ok){ var x=$('aiMsg'); x.className='msg '+(ok?'ok':'err'); x.textContent=t; }
+  $('aiCancel').addEventListener('click', close);
+  m.addEventListener('click', function(e){ if(e.target===m){ close(); } });
+  var existing=[];
+  sb.from('im_attendance_session').select('title,quiz_points').eq('course_id',c.id).gt('quiz_points',0).then(function(r){ existing=(r&&r.data)?r.data:[]; });
+  var byEmail={}, byName={};
+  (roster||[]).forEach(function(g){ if(g.email){ byEmail[String(g.email).toLowerCase().trim()]=g.sid; } if(g.name){ byName[imNormName(g.name)]=g.sid; } });
+  var head=[], data=[];
+  function isNum(v){ v=String(v==null?'':v).trim(); return v!=='' && !isNaN(Number(v)); }
+  function sidFor(r, ec, nc){
+    var sid=null;
+    if(ec>=0){ sid=byEmail[String(r[ec]||'').toLowerCase().trim()]||null; }
+    if(!sid && nc>=0){ sid=byName[imNormName(r[nc])]||null; }
+    return sid;
+  }
+  $('aiFile').addEventListener('change', function(){
+    var f=this.files&&this.files[0]; if(!f){ return; }
+    var rd=new FileReader();
+    rd.onload=function(){
+      var rows=imParseCSV(rd.result);
+      if(rows.length<2){ msg('The file needs a header row and at least one student row.'); return; }
+      $('aiMsg').className='msg'; $('aiMsg').textContent='';
+      head=rows[0].map(function(h){ return String(h).trim(); }); data=rows.slice(1);
+      var emailCol=-1, nameCol=-1, i;
+      for(i=0;i<head.length;i++){
+        var at=0, nn=0; data.forEach(function(r){ var v=String(r[i]||''); if(v.indexOf('@')>0){ at++; } if(v.trim()!==''){ nn++; } });
+        if(emailCol<0 && nn>0 && at/nn>0.5){ emailCol=i; }
+        if(nameCol<0 && /name/i.test(head[i])){ nameCol=i; }
+      }
+      var opts=function(sel){ return '<option value="-1">(none)</option>'+head.map(function(h,ix){ return '<option value="'+ix+'"'+(ix===sel?' selected':'')+'>'+esc(h||('Column '+(ix+1)))+'</option>'; }).join(''); };
+      var exT={}; existing.forEach(function(x){ exT[String(x.title||'').toLowerCase().trim()]=true; });
+      var qrows='';
+      head.forEach(function(h,ix){
+        if(ix===emailCol || ix===nameCol){ return; }
+        var nums=data.filter(function(r){ return isNum(r[ix]); }).map(function(r){ return Number(String(r[ix]).trim()); });
+        var filled=data.filter(function(r){ return String(r[ix]||'').trim()!==''; }).length;
+        if(!nums.length || nums.length<filled*0.8){ return; }   // not a score column
+        var mx=Math.max.apply(null, nums); var dup=!!exT[String(h).toLowerCase().trim()];
+        qrows+='<tr><td><input type="checkbox" data-aicol="'+ix+'"'+(dup?'':' checked')+'></td><td>'+esc(h||('Column '+(ix+1)))+(dup?' <span class="tag amber" title="An attendance quiz with this name is already in the course">already imported?</span>':'')+'</td>'+
+          '<td><input type="number" min="0.01" step="any" data-aipts="'+ix+'" value="'+esc(String(mx>0?mx:1))+'" style="width:80px;"></td><td>'+nums.length+'</td><td>'+esc(String(mx))+'</td></tr>';
+      });
+      if(!qrows){ msg('No numeric score columns were found in this file.'); $('aiBody').innerHTML=''; return; }
+      $('aiBody').innerHTML=
+        '<div class="row2" style="gap:10px;"><div class="field" style="margin:0;"><label>Email column</label><select id="aiEmail">'+opts(emailCol)+'</select></div>'+
+        '<div class="field" style="margin:0;"><label>Name column (used if no email)</label><select id="aiName">'+opts(nameCol)+'</select></div></div>'+
+        '<div style="font-size:12.5px;font-weight:600;margin:12px 0 4px;">Quizzes to import</div>'+
+        '<div style="font-size:11.5px;color:var(--text-subtle);margin-bottom:6px;"><b>Points possible</b> starts at the highest score in each column &mdash; change it if the quiz was out of more.</div>'+
+        '<table class="data-table"><thead><tr><th scope="col"></th><th scope="col">Column</th><th scope="col">Points possible</th><th scope="col">Scores</th><th scope="col">Highest</th></tr></thead><tbody>'+qrows+'</tbody></table>'+
+        '<label style="display:flex;gap:8px;align-items:flex-start;font-size:12.5px;margin-top:10px;"><input type="checkbox" id="aiQuizOnly" checked style="margin-top:2px;"> <span>Attendance grade = average quiz score (presence was not recorded separately). This sets the course&rsquo;s attendance split to 100% quiz.</span></label>'+
+        '<div id="aiPreview" style="margin-top:10px;font-size:12.5px;"></div>';
+      function preview(){
+        var ec=parseInt($('aiEmail').value,10), nc=parseInt($('aiName').value,10);
+        var matched=0, miss=[], seen={};
+        data.forEach(function(r){
+          var sid=sidFor(r, ec, nc);
+          if(sid){ matched++; seen[sid]=true; } else { var who=(ec>=0?r[ec]:'')||(nc>=0?r[nc]:'')||''; if(String(who).trim()!==''){ miss.push(String(who)); } }
+        });
+        var notIn=(roster||[]).filter(function(g){ return !seen[g.sid]; }).map(function(g){ return g.name||g.email; });
+        var pv='<b>'+matched+'</b> of '+data.length+' rows matched a student in this course.';
+        if(miss.length){ pv+='<div style="color:var(--rose);margin-top:4px;">Not matched (will be skipped): '+esc(miss.slice(0,12).join(', '))+(miss.length>12?(' and '+(miss.length-12)+' more'):'')+'</div>'; }
+        if(notIn.length){ pv+='<div style="color:var(--text-muted);margin-top:4px;">'+notIn.length+' enrolled student'+(notIn.length===1?'':'s')+' not in the file will get 0 on these quizzes'+(notIn.length<=12?(': '+esc(notIn.join(', '))):'')+'.</div>'; }
+        $('aiPreview').innerHTML=pv;
+        $('aiGo').disabled=(matched===0);
+      }
+      $('aiEmail').addEventListener('change', preview); $('aiName').addEventListener('change', preview);
+      preview();
+    };
+    rd.readAsText(f);
+  });
+  $('aiGo').addEventListener('click', function(){
+    var ec=parseInt($('aiEmail').value,10), nc=parseInt($('aiName').value,10);
+    var quizzes=[], bad=false;
+    Array.prototype.forEach.call(m.querySelectorAll('[data-aicol]'), function(cb){
+      if(!cb.checked){ return; }
+      var ix=parseInt(cb.getAttribute('data-aicol'),10);
+      var pts=parseFloat(m.querySelector('[data-aipts="'+ix+'"]').value);
+      if(!(pts>0)){ bad=true; return; }
+      var scores=[];
+      data.forEach(function(r){ var sid=sidFor(r, ec, nc); if(sid && isNum(r[ix])){ scores.push({ student_id:sid, score:Number(String(r[ix]).trim()) }); } });
+      quizzes.push({ title:head[ix]||('Attendance quiz '+(ix+1)), points:pts, scores:scores });
+    });
+    if(bad){ msg('Every selected quiz needs points possible greater than 0.'); return; }
+    if(!quizzes.length){ msg('Select at least one quiz column.'); return; }
+    var b=$('aiGo'); b.disabled=true; msg('Importing…', true);
+    var quizOnly=$('aiQuizOnly').checked;
+    sb.rpc('im_att_import',{ p_course:c.id, p_quizzes:quizzes, p_quiz_only:quizOnly }).then(function(r){
+      if(r&&r.error){ b.disabled=false; msg(String(r.error.message||'').indexOf('im_att_import')>=0?'The import is not installed yet (im_80_gradebook_edit.sql).':r.error.message); return; }
+      var d=r.data||{};
+      if(quizOnly){ c.att_presence_share=0; }
+      msg('Imported '+(d.sessions||0)+' quizzes with '+(d.scores||0)+' scores.', true);
+      setTimeout(function(){ close(); renderGradebook(host); }, 900);
+    }, function(){ b.disabled=false; msg('Could not import. Please try again.'); });
+  });
 }
 function exportCSV(c,rows,examCols){
   examCols = examCols || [];
@@ -9519,9 +9825,13 @@ function computeWeightedGrade(callback){
     sb.from('im_assignment').select('id,points,due_at,hidden').eq('course_id', courseId).eq('is_published', true),
     sb.from('im_submission').select('assignment_id,score').eq('student_id', uid),
     sb.from('im_quiz_deadline').select('chapter,closes_at').eq('course_id', courseId),
-    sb.from('im_arena_deadline').select('arena_slug,closes_at').eq('course_id', courseId)
+    sb.from('im_arena_deadline').select('arena_slug,closes_at').eq('course_id', courseId),
+    sb.from('im_grade_component_override').select('component,pct').eq('course_id', courseId).eq('student_id', uid)
   ]).then(function(r){
     var course = r[0].data; if (!course) { callback(null); return; }
+    // Grades the instructor typed in the gradebook (im_80) replace computed components.
+    var OVM = gcoMap(r[12] && !r[12].error ? r[12].data : []);
+    function OV(k){ return (OVM[k]!==undefined) ? OVM[k] : null; }
     var prog = r[1].data ? r[1].data : [];
     var arenas = r[2].data ? r[2].data : [];
     var exams = r[3].data ? r[3].data : [];
@@ -9535,8 +9845,10 @@ function computeWeightedGrade(callback){
     (r[9]&&r[9].data?r[9].data:[]).forEach(function(sub){ if(sub.score!==null&&sub.score!==undefined&&_asgPts[sub.assignment_id]!==undefined){ _asgEarn+=Number(sub.score); _asgGradedPts+=_asgPts[sub.assignment_id]; _asgGraded++; } });
     var _asgProjected = _asgTot>0 ? Math.min(1,_asgEarn/_asgTot) : null;
     var _asgPerf = _asgGradedPts>0 ? Math.min(1,_asgEarn/_asgGradedPts) : null;
+    if(OV('assignments')!==null){ _asgProjected=OV('assignments'); _asgPerf=OV('assignments'); if(_asgGraded===0){ _asgGraded=1; } }
     var enrAtMs = (r[6] && r[6].data && r[6].data.created_at) ? new Date(r[6].data.created_at).getTime() : null;
     var attInfo = computeAttendanceScore(attSessions, attCheckins, course.att_presence_share, enrAtMs);
+    if(OV('attendance')!==null){ attInfo = { score:OV('attendance') }; }
     // ---- DUE-TO-DATE tallies: the basis for the letter grade. Same rule as
     // the instructor gradebook (see dueWeightedPct) so the two always agree.
     var _now=Date.now();
@@ -9566,15 +9878,20 @@ function computeWeightedGrade(callback){
     // gradebook uses to make that call per session.)
     var _dueSess=(attCheckins && attCheckins.length) ? attSessions.filter(function(s){ return dueBefore(s.close_at, _now); }) : [];
     var _dAtt=_dueSess.length ? computeAttendanceScore(_dueSess, attCheckins, course.att_presence_share, enrAtMs) : null;
+    if(OV('attendance')!==null){ _dueSess=_dueSess.length?_dueSess:[{}]; _dAtt={ score:OV('attendance') }; }
     var _dueAsgIds={}, _dueAsgPts=0;
     (r[8]&&r[8].data?r[8].data:[]).forEach(function(a){ if(a.hidden!==true && dueBefore(a.due_at, _now)){ _dueAsgIds[a.id]=true; _dueAsgPts+=(a.points||0); } });
     var _dAsgEarn=0;
     (r[9]&&r[9].data?r[9].data:[]).forEach(function(s){ if(_dueAsgIds[s.assignment_id] && s.score!==null && s.score!==undefined){ _dAsgEarn+=Number(s.score); } });
     var chaptersRead=0, quizSum=0, quizN=0, quizzesPassed=0;
     prog.forEach(function(p){ if(p.reading_done){ chaptersRead++; } if(p.quiz_passed){ quizzesPassed++; } if(p.quiz_score!==null&&p.quiz_score!==undefined){ quizSum+=Number(p.quiz_score); quizN++; } });
-    var reading = chaptersRead/14;
-    var quizzes = quizN>0 ? (quizSum/14) : (quizzesPassed/14);
+    // Out of 14 chapters, capped at 100% (matches the instructor gradebook).
+    var reading = Math.min(1, chaptersRead/14);
+    var quizzes = Math.min(1, quizN>0 ? (quizSum/14) : (quizzesPassed/14));
     var arenaScore = computeArenaScore(arenas);
+    if(OV('reading')!==null){ reading=OV('reading'); }
+    if(OV('quizzes')!==null){ quizzes=OV('quizzes'); }
+    if(OV('arenas')!==null){ arenaScore=OV('arenas'); }
     // one component per published exam, each on its own weight (multiple midterms OK)
     function examPts(e){ if(!e){ return 0; } if(e.total_points && Number(e.total_points)>0){ return Number(e.total_points); } return (e.item_ids && e.item_ids.length) ? e.item_ids.length : 0; }
     function examWeight(e){ if(e.weight!==null && e.weight!==undefined && e.weight!==''){ return Number(e.weight); } return (e.kind==='final')?(W.final||0):(W.midterm||0); }
@@ -9587,6 +9904,7 @@ function computeWeightedGrade(callback){
           var tp=examPts(e); scoreById[e.id]= tp>0 ? Math.min(1, Number(manualPtsById[e.id])/tp) : null;
         }
       });
+      gradedExams.forEach(function(e){ var _o=OV('exam:'+e.id); if(_o!==null){ scoreById[e.id]=_o; } });
       var comps=[['Reading',reading,W.reading],['Quizzes',quizzes,W.quizzes],['Arenas',arenaScore,W.arenas]];
       if(_asgProjected!==null && W.assignments>0){ comps.push(['Assignments', _asgProjected, W.assignments, _asgGraded===0]); }
       if(attInfo && W.attendance>0){ comps.push(['Attendance', attInfo.score, W.attendance]); }
@@ -9600,9 +9918,11 @@ function computeWeightedGrade(callback){
       // performance on COMPLETED work (letter basis): components scored over what
       // the student has done, renormalized (reading & attendance at completion rate).
       var _pc=[];
-      if(chaptersRead>0 && W.reading>0){ _pc.push([reading, W.reading]); }
-      if(quizN>0 && W.quizzes>0){ var _qp=quizSum/quizN; if(_qp>1){_qp=1;} _pc.push([_qp, W.quizzes]); }
+      if((chaptersRead>0 || OV('reading')!==null) && W.reading>0){ _pc.push([reading, W.reading]); }
+      if(OV('quizzes')!==null && W.quizzes>0){ _pc.push([OV('quizzes'), W.quizzes]); }
+      else if(quizN>0 && W.quizzes>0){ var _qp=quizSum/quizN; if(_qp>1){_qp=1;} _pc.push([_qp, W.quizzes]); }
       var _ab=arenaBreakdown(arenas); var _arp=(_ab&&_ab.length)?(_ab.reduce(function(s,x){return s+(x.pct||0);},0)/_ab.length):null;
+      if(OV('arenas')!==null){ _arp=OV('arenas'); }
       if(_arp!==null && W.arenas>0){ _pc.push([_arp, W.arenas]); }
       if(attInfo && W.attendance>0){ _pc.push([attInfo.score, W.attendance]); }
       if(_asgPerf!==null && W.assignments>0){ _pc.push([_asgPerf, W.assignments]); }
@@ -9611,12 +9931,13 @@ function computeWeightedGrade(callback){
       var perfTotal=_pw>0?_pc.reduce(function(s,x){return s+x[0]*x[1];},0)/_pw:null;
       // work due so far, un-done items counted as 0 -- this is the letter basis
       var _dp=[
-        { key:'Reading', w:W.reading, n:_dueCh.length, earned:_dRead },
-        { key:'Quizzes', w:W.quizzes, n:_dueCh.length, earned:_dQuiz },
-        { key:'Arenas',  w:W.arenas,  n:_dueAr.length, earned:_dArena }
+        { key:'Reading', w:W.reading, n:_dueCh.length, earned:(OV('reading')!==null ? OV('reading')*_dueCh.length : _dRead) },
+        { key:'Quizzes', w:W.quizzes, n:_dueCh.length, earned:(OV('quizzes')!==null ? OV('quizzes')*_dueCh.length : _dQuiz) },
+        { key:'Arenas',  w:W.arenas,  n:_dueAr.length, earned:(OV('arenas')!==null ? OV('arenas')*_dueAr.length : _dArena) }
       ];
       if(_dueSess.length>0 && _dAtt){ _dp.push({ key:'Attendance', w:W.attendance, n:1, earned:_dAtt.score }); }
-      if(_dueAsgPts>0){ _dp.push({ key:'Assignments', w:W.assignments, n:_dueAsgPts, earned:_dAsgEarn }); }
+      if(_dueAsgPts>0){ _dp.push({ key:'Assignments', w:W.assignments, n:_dueAsgPts, earned:(OV('assignments')!==null ? OV('assignments')*_dueAsgPts : _dAsgEarn) }); }
+      else if(OV('assignments')!==null){ _dp.push({ key:'Assignments', w:W.assignments, n:1, earned:OV('assignments') }); }
       gradedExams.forEach(function(e){
         var sc=(scoreById&&scoreById[e.id]!==undefined)?scoreById[e.id]:null;
         if(!(dueBefore(e.closes_at,_now) || sc!==null)){ return; }
@@ -10834,15 +11155,19 @@ function computeCompletion(courseId, uid, opts) {
     sb.from('im_enrollment').select('created_at').eq('course_id', courseId).eq('user_id', uid).maybeSingle(),
     sb.from('im_manual_exam_score').select('exam_id,points').eq('course_id', courseId).eq('student_id', uid),
     sb.from('im_assignment').select('id,points').eq('course_id', courseId).eq('is_published', true),
-    sb.from('im_submission').select('assignment_id,score').eq('student_id', uid)
+    sb.from('im_submission').select('assignment_id,score').eq('student_id', uid),
+    sb.from('im_grade_component_override').select('component,pct').eq('course_id', courseId).eq('student_id', uid)
   ]).then(function(r) { return new Promise(function(resolveC){
     var course = r[0].data; if (!course) { resolveC(null); return; }
+    var OVM = gcoMap(r[10] && !r[10].error ? r[10].data : []);
+    function OV(k){ return (OVM[k]!==undefined) ? OVM[k] : null; }
     var prog = r[1].data ? r[1].data : [];
     var arenas = r[2].data ? r[2].data : [];
     var exams = r[3].data ? r[3].data : [];
     var manualPtsById={}; (r[7] && r[7].data ? r[7].data : []).forEach(function(m){ manualPtsById[m.exam_id]=m.points; });
     var lpEnrMs = (r[6] && r[6].data && r[6].data.created_at) ? new Date(r[6].data.created_at).getTime() : null;
     var attInfo = computeAttendanceScore(r[4].data||[], r[5].data||[], course.att_presence_share, lpEnrMs);
+    if(OV('attendance')!==null){ attInfo = { score:OV('attendance') }; }
     var W = { reading:Number(course.weight_reading), quizzes:Number(course.weight_quizzes), arenas:Number(course.weight_arenas), midterm:Number(course.weight_midterm), final:Number(course.weight_final), attendance:Number(course.weight_attendance)||0, assignments:Number(course.weight_assignments)||0 };
     var _asgPts={}; (r[8]&&r[8].data?r[8].data:[]).forEach(function(a){ _asgPts[a.id]=a.points||0; });
     var _asgTot=0; for(var _ak in _asgPts){ _asgTot+=_asgPts[_ak]; }
@@ -10850,16 +11175,20 @@ function computeCompletion(courseId, uid, opts) {
     (r[9]&&r[9].data?r[9].data:[]).forEach(function(sub){ if(sub.score!==null&&sub.score!==undefined&&_asgPts[sub.assignment_id]!==undefined){ _asgEarn+=Number(sub.score); _asgGradedPts+=_asgPts[sub.assignment_id]; _asgGraded++; } });
     var _asgProjected = _asgTot>0 ? Math.min(1,_asgEarn/_asgTot) : null;
     var _asgPerf = _asgGradedPts>0 ? Math.min(1,_asgEarn/_asgGradedPts) : null;
+    if(OV('assignments')!==null){ _asgProjected=OV('assignments'); _asgPerf=OV('assignments'); if(_asgGraded===0){ _asgGraded=1; } }
 
     // components (same definitions as the gradebook)
     var chaptersRead = 0, quizzesPassed = 0, quizSum = 0, quizN = 0;
     prog.forEach(function(p){ if(p.reading_done){ chaptersRead++; } if(p.quiz_passed){ quizzesPassed++; } if(p.quiz_score!==null&&p.quiz_score!==undefined){ quizSum+=Number(p.quiz_score); quizN++; } });
-    var reading = chaptersRead/14;
+    var reading = Math.min(1, chaptersRead/14);
     // Quizzes are scored over ALL 14 chapters (an unattempted chapter counts as
     // 0), consistent with Reading and Arenas. Averaging only over attempted
-    // quizzes would show 100% after a single perfect quiz.
-    var quizzes = quizN>0 ? (quizSum/14) : (quizzesPassed/14);
+    // quizzes would show 100% after a single perfect quiz. Capped at 100%.
+    var quizzes = Math.min(1, quizN>0 ? (quizSum/14) : (quizzesPassed/14));
     var arenaScore = computeArenaScore(arenas);
+    if(OV('reading')!==null){ reading=OV('reading'); }
+    if(OV('quizzes')!==null){ quizzes=OV('quizzes'); }
+    if(OV('arenas')!==null){ arenaScore=OV('arenas'); }
 
     function examPts(e){ if(!e){ return 0; } if(e.total_points && Number(e.total_points)>0){ return Number(e.total_points); } return (e.item_ids && e.item_ids.length) ? e.item_ids.length : 0; }
     function examWeight(e){ if(e.weight!==null && e.weight!==undefined && e.weight!==''){ return Number(e.weight); } return (e.kind==='final')?(W.final||0):(W.midterm||0); }
@@ -10873,6 +11202,7 @@ function computeCompletion(courseId, uid, opts) {
           var tp=examPts(e); scoreById[e.id]= tp>0 ? Math.min(1, Number(manualPtsById[e.id])/tp) : null;
         }
       });
+      gradedExams.forEach(function(e){ var _o=OV('exam:'+e.id); if(_o!==null){ scoreById[e.id]=_o; } });
       // Exams ALWAYS count toward completion: an untaken exam scores 0, so a
       // student must take all exams to reach 100% / earn the certificate.
       var comps=[['Reading',reading,W.reading],['Quizzes',quizzes,W.quizzes],['Arenas',arenaScore,W.arenas]];
