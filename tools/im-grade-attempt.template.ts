@@ -94,7 +94,8 @@ function engineCtx(): any {
 
 function isEcon160Id(id: unknown): boolean {
   // Add-on generators: IM_ECON160_* (90) and IM_PM_* ready-made banks (Exam 2: 40); lastIndexOf(x,0)===0 is startsWith.
-  return typeof id === "string" && (id.lastIndexOf("IM_ECON160", 0) === 0 || id.lastIndexOf("IM_PM_", 0) === 0);
+  // IM_P1_<id> are 1-point aliases defined in im-econ160.js, so they need the add-on too.
+  return typeof id === "string" && (id.lastIndexOf("IM_ECON160", 0) === 0 || id.lastIndexOf("IM_PM_", 0) === 0 || id.lastIndexOf("IM_P1_", 0) === 0);
 }
 
 // im-econ160.js ADDITIVELY wraps IMGenerators.generate/grade/list and

@@ -545,7 +545,7 @@
 <script src="px-proctor.js?v=px6"></script>
 <script src="im-diagrams.js?v=grid1"></script>
 <script src="im-generators.js?v=cc8"></script>
-<script src="im-econ160.js?v=finalfigs5"></script>
+<script src="im-econ160.js?v=finalfigs6"></script>
 <script src="mn-submit.js?v=retry1"></script>
 <script src="im-quiz.js?v=cc8"></script>
 <script src="im-backend.js?v=retry1"></script>
@@ -1063,7 +1063,7 @@ function loadStaffThenEnter(user){
    are issued and graded on the server. */
 var E160K={ state:0, cbs:[] }; /* 0 not loaded, 1 loading, 2 loaded, 3 failed */
 function isAnswerStaff(){ return State.role==='professor' || State.role==='admin' || !!State.isTA; }
-function e160IdLike(id){ id=String(id||''); return id.indexOf('IM_ECON160')===0 || id.indexOf('IM_PM_')===0; }
+function e160IdLike(id){ id=String(id||''); return id.indexOf('IM_ECON160')===0 || id.indexOf('IM_PM_')===0 || id.indexOf('IM_P1_')===0; }
 function ensureE160Keys(cb){
   if(typeof IMEcon160Keys==='undefined' || !isAnswerStaff()){ if(cb){ cb(false); } return; }
   if(E160K.state===2){ if(cb){ cb(true); } return; }

@@ -64,6 +64,23 @@
       base.push({ id:k, chapter:g.chapter, kind:"mc", render:g.render, difficulty:g.difficulty, concept:g.concept, econ160:true }); } }
     return base;
   };
+  /* ---- 1-point aliases: "IM_P1_<id>" is the very same question as <id> (same seed ->
+     same instance and key) but worth exactly 1 point. Lets one exam score a multi-point
+     generator at 1 point without changing it for every other exam that uses it. ---- */
+  var P1="IM_P1_";
+  function p1Base(id){ return (typeof id==="string" && id.indexOf(P1)===0) ? id.slice(P1.length) : null; }
+  function p1Copy(o){ var c={}; for(var k in o){ if(Object.prototype.hasOwnProperty.call(o,k)){ c[k]=o[k]; } } return c; }
+  var pGen=IG.generate, pGrade=IG.grade;
+  IG.generate=function(id, seed, cfg){
+    var b=p1Base(id); if(b===null){ return pGen.call(IG,id,seed,cfg); }
+    var q=pGen.call(IG,b,seed,cfg); if(!q){ return q; }
+    var c=p1Copy(q); c.id=id; c.basePoints=q.points; c.points=1; return c;
+  };
+  IG.grade=function(id, seed, submitted, cfg){
+    var b=p1Base(id); if(b===null){ return pGrade.call(IG,id,seed,submitted,cfg); }
+    var r=pGrade.call(IG,b,seed,submitted,cfg); if(!r || r.error){ return r; }
+    var c=p1Copy(r); c.points=r.correct?1:0; return c;
+  };
   global.IMGenerators = IG;
 
   /* ---- wrap IMDiagrams so our pre-rendered figures/tables/matrices show up ---- */
