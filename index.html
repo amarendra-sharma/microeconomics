@@ -375,6 +375,10 @@
 <div id="appScreen" class="app hidden">
   <aside class="sidebar">
     <div class="side-brand"><a href="https://macronations.com" target="_blank" rel="noopener" title="MacroNations portal" style="display:flex;align-items:center;gap:10px;text-decoration:none;"><span class="mn-logo" style="width:34px;height:34px;display:inline-block;"><svg viewBox="0 0 36 36" width="34" height="34" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="MacroNations logo"><defs><clipPath id="nsc1"><path d="M18 1.5 L32 6 L32 21 Q32 32 18 35.5 Q4 32 4 21 L4 6 Z"/></clipPath></defs><path d="M18 1.5 L32 6 L32 21 Q32 32 18 35.5 Q4 32 4 21 L4 6 Z" fill="#0D1F3C"/><rect x="4" y="9" width="28" height="6" fill="#1A3260" clip-path="url(#nsc1)"/><path d="M18 1.5 L32 6 L32 21 Q32 32 18 35.5 Q4 32 4 21 L4 6 Z" fill="none" stroke="#FFD700" stroke-width="1.5"/><text x="18" y="16" text-anchor="middle" font-family="Georgia,serif" font-size="7.5" font-weight="700" fill="#FFD700" letter-spacing="2">MN</text><line x1="8" y1="18" x2="28" y2="18" stroke="#FFD700" stroke-width="0.8"/><rect x="6.5" y="27.5" width="2.5" height="4.5" fill="#60A5FA" clip-path="url(#nsc1)"/><rect x="10" y="25.5" width="2.5" height="6.5" fill="#60A5FA" clip-path="url(#nsc1)"/><rect x="13.5" y="23.5" width="2.5" height="8.5" fill="#60A5FA" clip-path="url(#nsc1)"/><rect x="17" y="21.5" width="2.5" height="10.5" fill="#60A5FA" clip-path="url(#nsc1)"/><rect x="20.5" y="19.5" width="2.5" height="12.5" fill="#60A5FA" clip-path="url(#nsc1)"/><polyline points="7.75,27 11.25,25 14.75,22.8 18.25,20.5 21.75,18.5" fill="none" stroke="#00FF88" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" clip-path="url(#nsc1)"/></svg></span><span class="brand-name">Console</span></a></div>
+    <div class="hidden" id="stuCoursePickWrap" style="padding:0 14px 12px;">
+      <div class="nav-group-label" style="padding-left:0;">My course</div>
+      <select id="stuCoursePick" title="Choose which course to view" style="width:100%;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--border-strong);color:var(--text-bright);font-family:inherit;font-size:13px;"></select>
+    </div>
     <div class="nav-group">
       <div class="nav-group-label">Learn</div>
       <div class="nav-item active" data-view="home"><span class="ico">&#8962;</span> Home</div>
@@ -1198,6 +1202,8 @@ function enterApp(user){
     return ensureProfileAndCourse();
   }).then(function(){
     renderChapters(); renderArenas(); fillPracticeChapters();
+    try{ renderStuCoursePick(); }catch(e){}
+    if(State.role!=='professor' && State.role!=='admin'){ setTimeout(function(){ try{ maybeAskStuCourse(); }catch(e){} }, 400); }
     maybeHandleInboundCourse();
     try{ refreshAnnBadge(); }catch(e){}
   });
@@ -8354,6 +8360,108 @@ function maybeHandleInboundCourse() {
     }
   });
 }
+/* ---- Course picker for students enrolled in more than one course ----
+   State.stuCourses lists the student's active courses; when there are two or
+   more, State.stuCourseId is the one they picked (remembered per device) and
+   every student view shows only that course's material. */
+function stuPickKey(){ return 'im_stuCourse_' + (State.user ? State.user.id : 'anon'); }
+function stuSetCourseList(rows, courses, uid){
+  var byId = {}; (courses||[]).forEach(function(c){ byId[c.id] = c; });
+  var list = [];
+  (rows||[]).forEach(function(r){
+    if(!r || !r.course_id){ return; }
+    for(var i=0;i<list.length;i++){ if(list[i].id===r.course_id){ return; } }
+    var c = byId[r.course_id] || {};
+    var own = c.owner_id && String(c.owner_id)===String(uid);
+    list.push({ id:r.course_id, title:(c.title || (own ? 'Self-study' : 'Course')), term:(c.term||''), own:!!own });
+  });
+  list.sort(function(a,b){ return String(a.title).localeCompare(String(b.title)); });
+  State.stuCourses = list;
+  State.stuCourseId = null;
+  if(list.length < 2){ State.stuNeedsPick = false; return; }
+  var saved = null; try{ saved = localStorage.getItem(stuPickKey()); }catch(e){ saved = null; }
+  var ok = false; for(var j=0;j<list.length;j++){ if(list[j].id===saved){ ok = true; } }
+  if(ok){ State.stuCourseId = saved; State.stuNeedsPick = false; }
+  else {
+    // default: first instructor-led course, else the first listed; ask once
+    var def = null; for(var k=0;k<list.length;k++){ if(!list[k].own){ def = list[k].id; break; } }
+    State.stuCourseId = def || list[0].id; State.stuNeedsPick = true;
+  }
+}
+// Narrow a list of the student's course ids to the picked course, if any.
+function stuScope(ids){
+  var p = State.stuCourseId;
+  if(p && ids && ids.indexOf(p) >= 0){ return [p]; }
+  return ids || [];
+}
+function stuCourseTitle(id){
+  var l = State.stuCourses || [];
+  for(var i=0;i<l.length;i++){ if(l[i].id===id){ return l[i].title; } }
+  return '';
+}
+function renderStuCoursePick(){
+  var wrap = $('stuCoursePickWrap'), sel = $('stuCoursePick'); if(!wrap || !sel){ return; }
+  var l = State.stuCourses || [];
+  var staff = (State.role==='professor' || State.role==='admin');
+  if(State.guest || staff || l.length < 2){ hide(wrap); return; }
+  var html = '';
+  l.forEach(function(c){ html += '<option value="'+esc(c.id)+'"'+(c.id===State.stuCourseId?' selected':'')+'>'+esc(c.title + (c.term ? (' \u00b7 ' + c.term) : ''))+'</option>'; });
+  sel.innerHTML = html;
+  show(wrap);
+  if(!sel.__wired){
+    sel.__wired = true;
+    sel.addEventListener('change', function(){
+      var want = sel.value;
+      if(!setStuCourse(want)){ sel.value = State.stuCourseId || ''; }
+    });
+  }
+}
+// Switch the portal to another of the student's courses. Returns false when
+// the switch is refused (an exam or graded quiz is in progress).
+function setStuCourse(id){
+  var l = State.stuCourses || [], found = false;
+  for(var i=0;i<l.length;i++){ if(l[i].id===id){ found = true; } }
+  if(!found){ return false; }
+  var examOn = (typeof ExamState!=='undefined' && ExamState && ExamState.items && ExamState.items.length>0 && !ExamState.finished && !ExamState.submitting);
+  var quizOn = (typeof QuizState!=='undefined' && QuizState && QuizState.items && QuizState.items.length>0 && !QuizState.submitting);
+  if((examOn || quizOn) && id !== State.stuCourseId){
+    window.alert('Finish your ' + (examOn ? 'exam' : 'quiz') + ' before switching courses.');
+    return false;
+  }
+  try{ localStorage.setItem(stuPickKey(), id); }catch(e){}
+  State.stuNeedsPick = false;
+  if(id === State.stuCourseId){ renderStuCoursePick(); return true; }
+  State.stuCourseId = id; State.payCourseId = id; State.selfCourseId = id;
+  try{ invalidateSchedule(); }catch(e){}
+  try{ prefetchSelfStudyFlag(); }catch(e){}
+  renderStuCoursePick();
+  try{ renderChapters(); renderArenas(); fillPracticeChapters(); }catch(e){}
+  try{ refreshAnnBadge(); }catch(e){}
+  var v = (typeof currentView!=='undefined' && isStudentView(currentView)) ? currentView : 'home';
+  switchView(v);
+  return true;
+}
+// First visit with several courses: ask which one to open.
+function maybeAskStuCourse(){
+  if(!State.stuNeedsPick || document.getElementById('stuPickModal')){ return; }
+  var l = State.stuCourses || []; if(l.length < 2){ return; }
+  var m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'stuPickModal';
+  var html = '<div class="modal" style="max-width:460px;"><h2 style="margin-bottom:6px;">Which course?</h2>'+
+    '<div style="font-size:13px;color:var(--text-muted);margin-bottom:14px;">You are enrolled in more than one course. Pick the one to open; you can switch any time from <b>My course</b> in the sidebar.</div>';
+  l.forEach(function(c){
+    html += '<button class="btn '+(c.id===State.stuCourseId?'btn-primary':'btn-ghost')+'" data-stupick="'+esc(c.id)+'" style="width:100%;margin-bottom:8px;text-align:left;justify-content:flex-start;">'+esc(c.title)+(c.term?(' <span style="opacity:.7;font-size:12px;">'+esc(c.term)+'</span>'):'')+'</button>';
+  });
+  html += '</div>';
+  m.innerHTML = html;
+  document.body.appendChild(m);
+  Array.prototype.forEach.call(m.querySelectorAll('[data-stupick]'), function(b){
+    b.addEventListener('click', function(){
+      var id = b.getAttribute('data-stupick');
+      if(m.parentNode){ m.parentNode.removeChild(m); }
+      setStuCourse(id);
+    });
+  });
+}
 function ensureProfileAndCourse() {
   var uid = State.user.id;
   // profile row already upserted in onSignedIn (without role, so admin/instructor
@@ -8366,10 +8474,17 @@ function ensureProfileAndCourse() {
     // enforces im_course RLS through PostgREST and was returning empty on live
     // data, which broke course resolution the same way it broke the exam list.
     var ownerP = cids.length
-      ? sb.from('im_course').select('id,owner_id').in('id', cids)
+      ? sb.from('im_course').select('id,owner_id,title,term').in('id', cids)
       : Promise.resolve({ data: [] });
     return ownerP.then(function(cr){
       var ownerById = {}; (cr.data||[]).forEach(function(c){ ownerById[c.id] = c.owner_id; });
+      // A student in more than one course picks which one the portal shows
+      // (sidebar "My course"). Single-course students are unaffected.
+      stuSetCourseList(rows, cr.data || [], uid);
+      if (State.stuCourseId) {
+        State.payCourseId = State.stuCourseId; State.selfCourseId = State.stuCourseId;
+        prefetchSelfStudyFlag(); return null;
+      }
       // Prefer a self-study course (one the student owns); else any active enrollment.
       var selfRow = null, anyRow = null, profRow = null, i;
       for (i = 0; i < rows.length; i++) {
@@ -8774,7 +8889,7 @@ function annSeenKey(){ return 'im_annSeen_' + (State.user ? State.user.id : 'ano
 function refreshAnnBadge(){
   var dot=$('annDot'); if(!dot || !State.user){ return; }
   sb.from('im_enrollment').select('course_id').eq('student_id',State.user.id).eq('status','active').then(function(en){
-    var ids=(en.data?en.data:[]).map(function(x){ return x.course_id; });
+    var ids=stuScope((en.data?en.data:[]).map(function(x){ return x.course_id; }));
     if(!ids.length){ dot.style.display='none'; return; }
     sb.from('im_announcement').select('created_at').in('course_id',ids).order('created_at',{ascending:false}).limit(1).then(function(r){
       var rows=r.data?r.data:[];
@@ -8789,7 +8904,7 @@ function loadMyAnnounce(){
   var box=$('myAnnBody'); if(!box || !State.user){ return; }
   box.innerHTML=loadingCard();
   sb.from('im_enrollment').select('course_id').eq('student_id',State.user.id).eq('status','active').then(function(en){
-    var ids=(en.data?en.data:[]).map(function(x){ return x.course_id; });
+    var ids=stuScope((en.data?en.data:[]).map(function(x){ return x.course_id; }));
     if(ids.length===0){ box.innerHTML='<div class="card empty">No announcements yet. When your instructor posts one, it appears here.</div>'; return; }
     sb.from('im_announcement').select('*').in('course_id',ids).order('created_at',{ascending:false}).then(function(r){
       var rows=r.data?r.data:[];
@@ -8812,7 +8927,7 @@ function loadMyMaterials(){
   var box=$('myMatBody'); if(!box || !State.user){ return; }
   box.innerHTML=loadingCard();
   sb.from('im_enrollment').select('course_id').eq('student_id',State.user.id).eq('status','active').then(function(en){
-    var ids=(en.data?en.data:[]).map(function(x){ return x.course_id; });
+    var ids=stuScope((en.data?en.data:[]).map(function(x){ return x.course_id; }));
     if(ids.length===0){ box.innerHTML='<div class="card empty">No materials yet. When your instructor shares lecture videos or slides, they appear here.</div>'; return; }
     sb.from('im_material').select('*').in('course_id',ids).order('position',{ascending:true}).order('created_at',{ascending:false}).then(function(r){
       var rows=r.data?r.data:[];
@@ -8866,12 +8981,19 @@ function loadMyCourses() {
       var prof = courses.filter(function(c){ return c.owner_id !== uid; });
       if (prof.length === 0) { $('homeCourses').innerHTML = ''; return; }
       var html = '<h3 style="font-size:20px;margin:26px 0 12px;">My courses</h3><div class="grid grid-3">';
+      var multi = (State.stuCourses||[]).length > 1;
       prof.forEach(function(c){
-        html += '<div class="card"><div class="c-eyebrow">'+esc(c.term||'Course')+'</div><div class="c-title">'+esc(c.title)+'</div>' +
-          '<div class="c-meta">'+(c.requires_payment?'Paid access':'Free')+'</div></div>';
+        var on = multi && c.id === State.stuCourseId;
+        html += '<div class="card"'+(on?' style="border-color:var(--accent,#60A5FA);"':'')+'><div class="c-eyebrow">'+esc(c.term||'Course')+'</div><div class="c-title">'+esc(c.title)+'</div>' +
+          '<div class="c-meta">'+(c.requires_payment?'Paid access':'Free')+'</div>' +
+          (multi ? (on ? '<div class="pill" style="margin-top:10px;">Viewing now</div>' : '<button class="btn btn-ghost btn-sm" data-stuswitch="'+esc(c.id)+'" style="margin-top:10px;">Switch to this course</button>') : '') +
+          '</div>';
       });
       html += '</div>';
       $('homeCourses').innerHTML = html;
+      Array.prototype.forEach.call(document.querySelectorAll('#homeCourses [data-stuswitch]'), function(b){
+        b.addEventListener('click', function(){ setStuCourse(b.getAttribute('data-stuswitch')); });
+      });
     });
   });
 }
@@ -9002,12 +9124,14 @@ function loadHomeDeadlines(){
   var host=$('homeDeadlines'); if(!host){ return; }
   if(State.guest || !State.user){ host.innerHTML=''; return; }
   loadSchedule().then(function(d){
-    var cset={}; (d.courses||[]).forEach(function(c){ cset[c.id]=true; });
+    var allC=(d.courses||[]).map(function(c){ return c.id; }), keepC=stuScope(allC);
+    var cset={}; keepC.forEach(function(id){ cset[id]=true; });
     function inC(x){ return !!cset[x.course_id]; }
+    function inC2(x){ return !x || !x.course_id || !!cset[x.course_id]; }
     homeDeadlinesFrom(host, [
-      { data: d.courses||[] },
-      { data: d.exams||[] },
-      { data: d.assignments||[] },
+      { data: (d.courses||[]).filter(function(c){ return !!cset[c.id]; }) },
+      { data: (d.exams||[]).filter(inC2) },
+      { data: (d.assignments||[]).filter(inC2) },
       { data: (d.quiz_deadlines||[]).filter(inC) },
       { data: (d.arena_deadlines||[]).filter(inC) },
       { data: d.accommodations||[] },
@@ -9023,7 +9147,7 @@ function loadHomeDeadlines(){
 function loadHomeDeadlinesDirect(host){
   var uid=State.user.id;
   sb.from('im_enrollment').select('course_id').eq('user_id',uid).eq('status','active').then(function(er){
-    var courseIds=((er&&er.data)?er.data:[]).map(function(x){ return x.course_id; });
+    var courseIds=stuScope(((er&&er.data)?er.data:[]).map(function(x){ return x.course_id; }));
     if(courseIds.length===0){ host.innerHTML=''; return; }
     Promise.all([
       sb.from('im_course').select('id,title').in('id',courseIds),
@@ -9864,7 +9988,7 @@ function loadMyAssignments(){
   var host=$('myAsgBody'); if(!host || !State.user){ return; }
   host.innerHTML=loadingCard();
   sb.from('im_enrollment').select('course_id').eq('student_id',State.user.id).eq('status','active').then(function(en){
-    var ids=(en.data?en.data:[]).map(function(x){ return x.course_id; });
+    var ids=stuScope((en.data?en.data:[]).map(function(x){ return x.course_id; }));
     if(ids.length===0){ host.innerHTML='<div class="card empty">You are not enrolled in a course with assignments yet.</div>'; return; }
     Promise.all([
       sb.from('im_assignment').select('*').in('course_id',ids).eq('is_published',true).order('created_at',{ascending:false}),
@@ -10148,7 +10272,7 @@ function computeWeightedGrade(callback){
 function loadMyGradesDetail(host, summary){
   var uid=State.user.id;
   sb.from('im_enrollment').select('course_id').eq('student_id',uid).eq('status','active').then(function(en){
-    var courseIds=(en.data?en.data:[]).map(function(x){ return x.course_id; });
+    var courseIds=stuScope((en.data?en.data:[]).map(function(x){ return x.course_id; }));
     if(courseIds.length===0){ host.innerHTML=(summary?gradeSummaryCard(summary):'')+'<div class="card empty">No graded work yet. When you take exams or submit assignments, your grades appear here.</div>'; return; }
     Promise.all([
       sb.from('im_exam').select('id,course_id,kind,title,total_points,attempt_scoring,is_manual').in('course_id',courseIds).eq('is_published',true),
@@ -10465,7 +10589,7 @@ function loadMyExams() {
   // plainly, then look up course titles in a second query.
   sb.from('im_enrollment').select('course_id,student_id,user_id,status').eq('student_id', uid).eq('status','active').then(function(enr) {
     var rows = enr.data ? enr.data : [];
-    var courseIds = rows.map(function(r){ return r.course_id; });
+    var courseIds = stuScope(rows.map(function(r){ return r.course_id; }));
     if (courseIds.length === 0) { host.innerHTML = '<div class="card empty">You are not enrolled in a course with exams yet. Join a course from Home.</div>'; return; }
     var titleById = {};
     // best-effort course titles; if this fails the exams still render
@@ -11103,10 +11227,11 @@ function loadProgress() {
   // the student's course (for per-arena review-open checks); may be null
   var courseId = State.payCourseId || State.selfCourseId || State.currentCourseId || null;
   // attempts (graded), most recent first
-  sb.from('im_exam_attempt')
+  var progQ = sb.from('im_exam_attempt')
     .select('item_id, is_correct, points_earned, graded_at, im_assessment_item(chapter)')
-    .eq('student_id', uid).not('graded_at','is',null)
-    .order('graded_at', { ascending: false }).limit(25)
+    .eq('student_id', uid).not('graded_at','is',null);
+  if (State.stuCourseId) { progQ = progQ.eq('course_id', State.stuCourseId); }
+  progQ.order('graded_at', { ascending: false }).limit(25)
     .then(function(res) {
       var rows = res.data ? res.data : [];
       var correct = rows.filter(function(r){ return r.is_correct; }).length;
