@@ -573,7 +573,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-practice-bank';
+var SA_BUILD = 'intro-micro-portal-2026-12-written-by-chapter';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -6718,7 +6718,7 @@ function wireQuizWorkDirect(box, sid){
    each to find the written ones, and grade them here -- by hand or with the AI
    grader (im-ai-grade action propose_quiz_item, which takes the regenerated
    prompt + model answer since these rows have no stored item). */
-var QW_ITEMS = {};
+var QW_ITEMS = {}, QW_LIST = [], QW_NAMES = {};
 function loadPendingQuizWritten(_keysTried){
   if(_keysTried!==true && E160K.state!==2 && isAnswerStaff()){ ensureE160Keys(function(){ loadPendingQuizWritten(true); }); return; }
   var card=$('quizWrittenCard'); if(!card){ return; }
@@ -6748,15 +6748,30 @@ function loadPendingQuizWritten(_keysTried){
       var sids=[]; items.forEach(function(it){ if(sids.indexOf(it.student_id)<0){ sids.push(it.student_id); } });
       sb.from('im_person').select('user_id,email,full_name').in('user_id',sids).then(function(pr){
         var nameById={}; (pr.data||[]).forEach(function(p){ nameById[p.user_id]=p.full_name||p.email||p.user_id; });
+        QW_NAMES=nameById; QW_LIST=items;
         body.innerHTML=quizWrittenHtml(items, nameById); wireQuizWritten(body);
-      }, function(){ body.innerHTML=quizWrittenHtml(items, {}); wireQuizWritten(body); });
+      }, function(){ QW_NAMES={}; QW_LIST=items; body.innerHTML=quizWrittenHtml(items, {}); wireQuizWritten(body); });
     }, function(){ var b=$('quizWrittenBody'); if(b){ b.innerHTML='<div class="card empty">Could not load written quiz answers.</div>'; } });
 }
+/* One chapter at a time: a pull-down lists the chapters that have answers waiting
+   (with counts); the choice is remembered per course on this device. */
+var QW_CH = null;
+function qwChKey(){ return 'imQwCh.' + (State.teachCourseId || ''); }
 function quizWrittenHtml(items, nameById){
-  var html='<div class="inline-actions" style="justify-content:flex-end;margin-bottom:8px;"><button class="btn btn-ghost btn-sm" id="qwAiAll">Run AI on all</button></div>';
-  var i, it, who;
-  for(i=0;i<items.length;i++){
-    it=items[i];
+  var counts={}, chs=[], i, it, who;
+  items.forEach(function(x){ var c=String(x.chapter); if(!counts[c]){ counts[c]=0; chs.push(c); } counts[c]++; });
+  chs.sort(function(a,b){ return Number(a)-Number(b); });
+  if(QW_CH===null){ try{ QW_CH=localStorage.getItem(qwChKey()); }catch(e){ QW_CH=null; } }
+  if(QW_CH!=='all' && !counts[QW_CH]){ QW_CH=chs[0]; }
+  var opts='';
+  chs.forEach(function(c){ opts+='<option value="'+esc(c)+'"'+(c===QW_CH?' selected':'')+'>Chapter '+esc(c)+' \u2014 '+counts[c]+' waiting</option>'; });
+  opts+='<option value="all"'+(QW_CH==='all'?' selected':'')+'>All chapters \u2014 '+items.length+' waiting</option>';
+  var shown=items.filter(function(x){ return QW_CH==='all' || String(x.chapter)===QW_CH; });
+  var html='<div class="inline-actions" style="justify-content:space-between;align-items:center;margin-bottom:8px;flex-wrap:wrap;gap:8px;">'+
+    '<label style="display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text-muted);">Chapter <select class="sel" id="qwChapter" style="width:auto;">'+opts+'</select></label>'+
+    '<button class="btn btn-ghost btn-sm" id="qwAiAll">Run AI on '+(QW_CH==='all'?'all':'this chapter')+' ('+shown.length+')</button></div>';
+  for(i=0;i<shown.length;i++){
+    it=shown[i];
     who=nameById[it.student_id]||it.student_id;
     html+='<div class="card" style="margin-bottom:12px;padding:14px;">'+
       '<div style="font-size:11px;color:var(--text-subtle);text-transform:uppercase;letter-spacing:.06em;">Ch '+esc(String(it.chapter))+' · '+esc(who)+' · '+esc(String(it.points))+' pt'+(Number(it.points)===1?'':'s')+'</div>'+
@@ -6789,12 +6804,19 @@ function qwRunAI(attemptId, cb){
   }, function(){ if(area){ area.innerHTML='<span style="font-size:12px;color:var(--rose);">Could not reach the AI grader.</span>'; } if(cb){cb();} });
 }
 function wireQuizWritten(box){
+  var chSel=$('qwChapter');
+  if(chSel){ chSel.addEventListener('change', function(){
+    QW_CH=chSel.value; try{ localStorage.setItem(qwChKey(), QW_CH); }catch(e){}
+    box.innerHTML=quizWrittenHtml(QW_LIST, QW_NAMES); wireQuizWritten(box);
+  }); }
   Array.prototype.forEach.call(box.querySelectorAll('[data-qwai]'), function(b){ b.addEventListener('click', function(){ qwRunAI(b.getAttribute('data-qwai'), null); }); });
   var allB=$('qwAiAll');
   if(allB){ allB.addEventListener('click', function(){
-    var ids=Object.keys(QW_ITEMS); if(ids.length===0){ return; }
+    var ids=[]; Array.prototype.forEach.call(box.querySelectorAll('[data-qwai]'), function(b){ ids.push(b.getAttribute('data-qwai')); });
+    if(ids.length===0){ return; }
+    var label=allB.textContent;
     allB.disabled=true; allB.textContent='Grading…';
-    var i=0; function next(){ if(i>=ids.length){ allB.disabled=false; allB.textContent='Run AI on all'; return; } qwRunAI(ids[i++], next); }
+    var i=0; function next(){ if(i>=ids.length){ allB.disabled=false; allB.textContent=label; return; } qwRunAI(ids[i++], next); }
     next();
   }); }
   Array.prototype.forEach.call(box.querySelectorAll('[data-qw2save]'), function(b){
