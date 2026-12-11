@@ -387,6 +387,7 @@
       <div class="nav-item" data-view="chapters"><span class="ico">&#128214;</span> Textbook</div>
       <div class="nav-item" data-view="arenas"><span class="ico">&#127918;</span> Arenas</div>
       <div class="nav-item" data-view="practice"><span class="ico">&#9997;</span> Quizzes</div>
+      <div class="nav-item hidden" id="navPracticeBank" data-view="practicebank" title="Ungraded practice questions for each chapter"><span class="ico">&#127919;</span> Practice</div>
     </div>
     <div class="nav-group">
       <div class="nav-group-label">Track</div>
@@ -485,6 +486,17 @@
       <div id="practiceArea"></div>
     </section>
 
+    <!-- PRACTICE QUESTIONS (ungraded; separate from the graded Quizzes) -->
+    <section id="view-practicebank" class="hidden">
+      <h1 class="page-title">Practice questions</h1>
+      <div class="page-sub">Fifty ungraded questions per chapter, with the answer and an explanation after each one. Nothing here counts toward your grade, and none of these questions appear on your graded quizzes or exams. Your graded quizzes are under <b>Quizzes</b>.</div>
+      <div class="practice-bar">
+        <select class="sel" id="pbChapter"></select>
+        <button class="btn btn-ghost" id="pbRestart" style="width:auto;" title="Clear your answers for this chapter on this device">Start chapter over</button>
+      </div>
+      <div id="pbArea"></div>
+    </section>
+
     <!-- MY EXAMS -->
     <section id="view-myexams" class="hidden">
       <h1 class="page-title">Exams</h1>
@@ -561,7 +573,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-11-curriculum-v2';
+var SA_BUILD = 'intro-micro-portal-2026-12-practice-bank';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -1275,14 +1287,15 @@ $('coursePick').addEventListener('change', function(){ State.teachCourseId=$('co
 /* ====================================================================
    NAV
    ==================================================================== */
-var STUDENT_VIEWS = ['home','myannounce','mymaterials','chapters','arenas','practice','myexams','myassignments','stuattend','mygrades','progress'];
+var STUDENT_VIEWS = ['home','myannounce','mymaterials','chapters','arenas','practice','practicebank','myexams','myassignments','stuattend','mygrades','progress'];
 var VIEW_META = {
   home:['Home','Your strategic-thinking workspace.',false],
   myannounce:['Announcements','The latest announcements from your instructors.',false],
   mymaterials:['Materials','Lecture videos and slides from your instructors.',false],
   chapters:['Textbook','Read the textbook.',false],
   arenas:['Arenas','Play the games against AI opponents.',false],
-  practice:['Practice','Server-graded questions, generated just for you.',false],
+  practice:['Quizzes','Graded chapter quizzes, generated just for you.',false],
+  practicebank:['Practice','Ungraded practice questions with answers and explanations.',false],
   myexams:['Exams','Take exams assigned by your instructor.',false],
   myassignments:['Assignments','Submit assignments and see your grades and feedback.',false],
   mygrades:['My Grades','Your exam and assignment scores and feedback in one place.',false],
@@ -1381,6 +1394,7 @@ function switchView(view){
     if(view==='myassignments'){ loadMyAssignments(); }
     if(view==='mygrades'){ loadMyGrades(); }
     if(view==='practice'){ /* practice drill retired; use Take graded quiz */ }
+    if(view==='practicebank'){ loadPracticeBank(); }
     return;
   }
   rerenderCurrentView();
@@ -1496,7 +1510,7 @@ function openCourseModal(courseId){
     access_starts:c?(c.access_starts||''):'', access_ends:c?(c.access_ends||''):'',
     review_quizzes:c?!!c.review_quizzes:false, review_arenas:c?!!c.review_arenas:false, review_exams:c?!!c.review_exams:false,
     wr:c?c.weight_reading:0.10, wq:c?c.weight_quizzes:0.20, wa:c?c.weight_arenas:0.15, wm:c?c.weight_midterm:0.20, wf:c?c.weight_final:0.25,
-    quizCam:c?(c.quiz_camera_mode||'block'):'block', pxQuiz:isNew||(c&&c.proctor_engine==='px'),
+    quizCam:c?(c.quiz_camera_mode||'block'):'block', pxQuiz:isNew||(c&&c.proctor_engine==='px'), practice:c?(c.practice_enabled!==false):true,
     watt:c?(c.weight_attendance!=null?c.weight_attendance:0):0, wasg:c?(c.weight_assignments!=null?c.weight_assignments:0):0, attShare:c?(c.att_presence_share!=null?c.att_presence_share:0.7):0.7 };
   var m=document.createElement('div'); m.className='modal-bg';
   m.innerHTML='<div class="modal"><h2>'+(isNew?'New course':'Edit course')+'</h2>'+
@@ -1534,6 +1548,8 @@ function openCourseModal(courseId){
         '<option value="off"'+(v.quizCam==='off'?' selected':'')+'>Off — fullscreen and tab monitoring only</option>'+
         '</select><div style="font-size:11.5px;color:var(--text-subtle);margin-top:5px;">Applies to every graded chapter quiz in this course. Exams use each exam\u2019s own Webcam monitoring setting.</div></div>'
       : '')+
+    '<div class="field"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="cmPractice" '+(v.practice?'checked':'')+'> Practice questions page for students</label>'+
+    '<div style="font-size:11.5px;color:var(--text-subtle);margin-top:5px;">Adds an ungraded <b>Practice</b> page (50 questions per chapter, with answers and explanations) separate from the graded quizzes. None of these questions appear on graded quizzes or exams.</div></div>'+
     '<div class="field"><label>Grade weights — must sum to 100%</label>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;">'+
       wInput('cmWr','Reading',v.wr)+wInput('cmWq','Quizzes',v.wq)+wInput('cmWa','Arenas',v.wa)+wInput('cmWm','Midterm',v.wm)+wInput('cmWf','Final',v.wf)+wInput('cmWatt','Attendance',v.watt)+wInput('cmWasg','Assignments',v.wasg)+
@@ -1571,6 +1587,7 @@ function openCourseModal(courseId){
     // it (and the database guard forces requires_payment=true regardless).
     if($('cmPay')){ payload.requires_payment=$('cmPay').checked; }
     if($('cmQuizCam')){ payload.quiz_camera_mode=$('cmQuizCam').value; }
+    if($('cmPractice')){ payload.practice_enabled=$('cmPractice').checked; try{ PB.enabled={}; }catch(_e){} }
     $('cmSave').disabled=true;
     var op;
     if(isNew){ payload.owner_id=State.user.id; op=sb.from('im_course').insert(payload); }
@@ -1588,6 +1605,179 @@ function openCourseModal(courseId){
   function cmErr(t){ var e=$('cmMsg'); e.textContent=t; e.className='msg err'; }
 }
 function wInput(id,label,val){ return '<div><label style="font-size:10px;color:var(--text-subtle);display:block;margin-bottom:3px;">'+label+'</label><input id="'+id+'" type="number" min="0" max="100" value="'+Math.round((val?val:0)*100)+'" style="padding:7px;"></div>'; }
+
+/* ====================================================================
+   PRACTICE QUESTIONS (ungraded) — a separate page from the graded Quizzes.
+   50 questions per textbook chapter, shipped as practice/chNN.json. They are
+   variants of the exam questions (new firms, numbers and graphs) and are never
+   drawn into graded quizzes or exams. Shown only for courses whose
+   im_course.practice_enabled is on (instructors and the admin always see it).
+   Progress is kept on this device only; nothing is written to the database.
+   ==================================================================== */
+var PB_TITLES = { 1: 'The Economic Way of Thinking', 2: 'Thinking Like an Economist', 3: 'Trade & Comparative Advantage',
+  4: 'Supply & Demand', 5: 'Elasticity', 6: 'Government in the Market', 7: 'Welfare: Surplus & Efficiency',
+  8: 'Consumer Choice', 9: 'Production & Costs', 10: 'Perfect Competition', 11: 'Monopoly',
+  12: 'Monopolistic Competition', 13: 'Oligopoly & Game Theory', 14: 'Factor & Labor Markets',
+  15: 'Externalities & Public Goods', 16: 'Asymmetric Information', 17: 'Behavioral Economics' };
+var PB_VER = 'pb1';
+var PB = { ch: 1, items: null, idx: 0, cache: {}, enabled: {}, shownFor: null };
+function pbIsStaff(){ return State.role === 'professor' || State.role === 'admin' || !!State.isTA; }
+function pbCourseIds(){
+  var ids = [];
+  (State.stuCourses || []).forEach(function(c){ if(c && c.id){ ids.push(c.id); } });
+  if(!ids.length){ [State.payCourseId, State.selfCourseId].forEach(function(x){ if(x && ids.indexOf(x) < 0){ ids.push(x); } }); }
+  return (typeof stuScope === 'function') ? stuScope(ids) : ids;
+}
+function pbSetNav(on){
+  var n = $('navPracticeBank'); if(!n){ return; }
+  if(on){ n.classList.remove('hidden'); } else { n.classList.add('hidden'); }
+}
+/* Decide whether the Practice page is on for the course in view, then show or hide its menu item. */
+function pbRefreshNav(cb){
+  if(!State || !State.user || State.guest){ pbSetNav(false); if(cb){ cb(false); } return; }
+  if(pbIsStaff()){ pbSetNav(true); if(cb){ cb(true); } return; }
+  var ids = pbCourseIds();
+  if(!ids.length){ pbSetNav(false); if(cb){ cb(false); } return; }
+  var known = true, on = false;
+  ids.forEach(function(id){ if(PB.enabled[id] === undefined){ known = false; } else if(PB.enabled[id]){ on = true; } });
+  if(known){ pbSetNav(on); if(cb){ cb(on); } return; }
+  sb.from('im_course').select('id,practice_enabled').in('id', ids).then(function(r){
+    var any = false;
+    ((r && r.data) || []).forEach(function(c){ PB.enabled[c.id] = (c.practice_enabled !== false); if(PB.enabled[c.id]){ any = true; } });
+    if(r && r.error){ any = false; }
+    pbSetNav(any); if(cb){ cb(any); }
+  }, function(){ pbSetNav(false); if(cb){ cb(false); } });
+}
+function pbKey(ch){ return 'mnpb:' + (State.user ? State.user.id : 'x') + ':' + ch; }
+/* progress lives in localStorage; PB.mem keeps it for this visit if storage is unavailable */
+PB.mem = {};
+function pbLoadState(ch){
+  var k = pbKey(ch), raw = null;
+  try { raw = localStorage.getItem(k); } catch(e){ raw = null; }
+  if(raw === null && PB.mem[k]){ raw = PB.mem[k]; }
+  try { var s = JSON.parse(raw || 'null'); if(s && s.a){ return s; } } catch(e2){}
+  return { a: {}, idx: 0 };
+}
+function pbSaveState(ch, s){
+  var k = pbKey(ch), raw = JSON.stringify(s);
+  PB.mem[k] = raw;
+  try { localStorage.setItem(k, raw); } catch(e){}
+}
+function pbFetch(ch, cb){
+  if(PB.cache[ch]){ cb(PB.cache[ch]); return; }
+  var url = 'practice/ch' + (ch < 10 ? '0' : '') + ch + '.json?v=' + PB_VER;
+  fetch(url).then(function(r){ if(!r.ok){ throw new Error('HTTP ' + r.status); } return r.json(); })
+    .then(function(d){ PB.cache[ch] = d; cb(d); }, function(e){ cb(null, e); });
+}
+function loadPracticeBank(){
+  var host = $('pbArea'); if(!host){ return; }
+  pbRefreshNav(function(on){
+    if(!on){ host.innerHTML = '<div class="card"><p style="font-size:13.5px;color:var(--text-muted);">Practice questions are not turned on for your course. Your instructor can turn them on in the course settings.</p></div>'; return; }
+    var sel = $('pbChapter');
+    if(sel && !sel.__filled){
+      var h = '';
+      for(var n = 1; n <= 17; n++){ h += '<option value="' + n + '">Chapter ' + n + ' — ' + esc(PB_TITLES[n]) + '</option>'; }
+      sel.innerHTML = h; sel.__filled = true;
+      sel.addEventListener('change', function(){ pbOpen(parseInt(sel.value, 10)); });
+      var rb = $('pbRestart');
+      if(rb){ rb.addEventListener('click', function(){
+        if(!window.confirm('Start Chapter ' + PB.ch + ' practice over? Your answers on this device for this chapter are cleared.')){ return; }
+        pbSaveState(PB.ch, { a: {}, idx: 0 }); pbOpen(PB.ch);
+      }); }
+    }
+    if(sel){ sel.value = String(PB.ch); }
+    pbOpen(PB.ch);
+  });
+}
+function pbOpen(ch){
+  PB.ch = ch; PB.items = null;
+  var host = $('pbArea'); if(!host){ return; }
+  if(typeof chapterLocked === 'function' && chapterLocked(ch)){
+    host.innerHTML = '<div class="card"><p style="font-size:13.5px;color:var(--text-muted);">&#128274; Chapter ' + ch + ' practice unlocks with a course subscription.</p></div>';
+    return;
+  }
+  host.innerHTML = '<div class="card"><span class="spinner"></span> Loading practice questions…</div>';
+  pbFetch(ch, function(items, err){
+    if(PB.ch !== ch){ return; }
+    if(!items){ host.innerHTML = '<div class="card"><div class="msg err" style="display:block;">Could not load the practice questions (' + esc(String(err && err.message || err)) + '). Please refresh the page.</div></div>'; return; }
+    PB.items = items;
+    var st = pbLoadState(ch);
+    PB.idx = Math.max(0, Math.min(items.length - 1, st.idx || 0));
+    pbRender();
+  });
+}
+function pbFigure(f){
+  if(!f){ return ''; }
+  if(f.type === 'svg' && f.svg){ return '<div style="margin:10px 0;max-width:480px;overflow-x:auto;">' + f.svg + '</div>'; }
+  if(f.type === 'html' && f.html){ return '<div style="margin:10px 0;overflow-x:auto;">' + f.html + '</div>'; }
+  return '';
+}
+function pbRender(){
+  var host = $('pbArea'), items = PB.items; if(!host || !items){ return; }
+  var st = pbLoadState(PB.ch), it = items[PB.idx];
+  var done = 0, right = 0;
+  items.forEach(function(q){ if(st.a.hasOwnProperty(q.id)){ done++; if(st.a[q.id] === q.answer){ right++; } } });
+  var picked = st.a.hasOwnProperty(it.id) ? st.a[it.id] : null;
+  var L = ['A', 'B', 'C', 'D'];
+  var h = '<div class="card" style="margin-bottom:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">' +
+    '<div style="font-size:13px;color:var(--text-muted);">Question <b style="color:var(--text-bright);">' + (PB.idx + 1) + '</b> of ' + items.length +
+    ' &middot; answered ' + done + ' &middot; correct ' + right + (done ? ' (' + Math.round(right * 100 / done) + '%)' : '') + '</div>' +
+    '<div style="font-size:11.5px;color:var(--text-subtle);">Ungraded practice — nothing here counts toward your grade.</div></div>';
+  h += '<div class="card"><div style="font-size:11.5px;color:var(--text-subtle);margin-bottom:6px;">' + esc(it.concept || '') + '</div>' +
+    '<div style="font-size:15px;line-height:1.5;margin-bottom:8px;">' + esc(it.prompt) + '</div>' + pbFigure(it.figure) + '<div id="pbOpts">';
+  for(var i = 0; i < it.options.length; i++){
+    var bg = 'rgba(255,255,255,.03)', bd = 'var(--border-strong)';
+    if(picked !== null){
+      if(i === it.answer){ bg = 'rgba(52,211,153,.14)'; bd = 'var(--green)'; }
+      else if(i === picked){ bg = 'rgba(248,113,113,.14)'; bd = 'var(--rose)'; }
+    }
+    h += '<button type="button" class="pb-opt" data-i="' + i + '"' + (picked !== null ? ' disabled' : '') +
+      ' style="display:block;width:100%;text-align:left;margin:6px 0;padding:10px 12px;border-radius:10px;border:1px solid ' + bd + ';background:' + bg +
+      ';color:var(--text-bright);font:inherit;font-size:14px;cursor:' + (picked !== null ? 'default' : 'pointer') + ';"><b>' + L[i] + '.</b> ' + esc(it.options[i]) + '</button>';
+  }
+  h += '</div>';
+  if(picked !== null){
+    var ok = picked === it.answer;
+    h += '<div class="msg ' + (ok ? 'ok' : 'err') + '" style="display:block;margin-top:10px;">' + (ok ? 'Correct.' : 'Not quite — the answer is ' + L[it.answer] + '.') + '</div>' +
+      '<div style="margin-top:8px;font-size:13.5px;line-height:1.55;color:var(--text-muted);"><b style="color:var(--text-bright);">Why:</b> ' + esc(it.explanation || '') + '</div>';
+  }
+  h += '<div class="inline-actions" style="margin-top:14px;justify-content:space-between;">' +
+    '<button class="btn btn-ghost btn-sm" id="pbPrev"' + (PB.idx === 0 ? ' disabled' : '') + '>← Previous</button>' +
+    '<button class="btn btn-ghost btn-sm" id="pbNextUn" title="Jump to the next question you have not answered">Next unanswered</button>' +
+    '<button class="btn btn-primary btn-sm" id="pbNext"' + (PB.idx >= items.length - 1 ? ' disabled' : '') + '>Next →</button></div></div>';
+  if(done === items.length){
+    h += '<div class="card" style="margin-top:12px;"><b>Chapter ' + PB.ch + ' practice complete:</b> ' + right + ' of ' + items.length + ' correct. ' +
+      (PB.ch < 17 ? 'Try Chapter ' + (PB.ch + 1) + ' next, or start this chapter over.' : 'Start any chapter over to practice again.') + '</div>';
+  }
+  host.innerHTML = h;
+  Array.prototype.forEach.call(host.querySelectorAll('.pb-opt'), function(b){
+    b.addEventListener('click', function(){
+      var s2 = pbLoadState(PB.ch);
+      if(s2.a.hasOwnProperty(it.id)){ return; }
+      s2.a[it.id] = parseInt(b.getAttribute('data-i'), 10); s2.idx = PB.idx;
+      pbSaveState(PB.ch, s2); pbRender();
+    });
+  });
+  function go(k){ PB.idx = k; var s3 = pbLoadState(PB.ch); s3.idx = k; pbSaveState(PB.ch, s3); pbRender(); window.scrollTo(0, 0); }
+  $('pbPrev').addEventListener('click', function(){ if(PB.idx > 0){ go(PB.idx - 1); } });
+  $('pbNext').addEventListener('click', function(){ if(PB.idx < items.length - 1){ go(PB.idx + 1); } });
+  $('pbNextUn').addEventListener('click', function(){
+    var s4 = pbLoadState(PB.ch);
+    for(var k = 1; k <= items.length; k++){ var j = (PB.idx + k) % items.length; if(!s4.a.hasOwnProperty(items[j].id)){ go(j); return; } }
+    window.alert('You have answered every question in this chapter.');
+  });
+}
+/* Keep the menu item in step with the course in view. */
+(function(){
+  var sv = window.switchView;
+  if(typeof sv === 'function'){
+    window.switchView = function(v){ try { pbRefreshNav(); } catch(e){} return sv.apply(this, arguments); };
+  }
+  var rp = window.renderStuCoursePick;
+  if(typeof rp === 'function'){
+    window.renderStuCoursePick = function(){ var r = rp.apply(this, arguments); try { pbRefreshNav(); } catch(e){} return r; };
+  }
+})();
 
 /* ====================================================================
    ROSTER
