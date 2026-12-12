@@ -10353,10 +10353,14 @@ function computeWeightedGrade(callback){
     sb.from('im_submission').select('assignment_id,score').eq('student_id', uid),
     sb.from('im_quiz_deadline').select('chapter,closes_at').eq('course_id', courseId),
     sb.from('im_arena_deadline').select('arena_slug,closes_at').eq('course_id', courseId),
-    sb.from('im_grade_component_override').select('component,pct').eq('course_id', courseId).eq('student_id', uid)
+    sb.from('im_grade_component_override').select('component,pct').eq('course_id', courseId).eq('student_id', uid),
+    // Letter from the instructor's course override (curve). The RPC returns only the
+    // letter; the override percentage itself stays visible to staff only.
+    sb.rpc('im_my_curved_letter', { p_course: courseId }).then(function(x){ return x; }, function(){ return { data:null }; })
   ]).then(function(r){
     var course = r[0].data; if (!course) { callback(null); return; }
     State.gradeCourse = course;
+    var _curvedLetter = (r[13] && !r[13].error && r[13].data) ? String(r[13].data) : null;
     // Grades the instructor typed in the gradebook (im_80) replace computed components.
     var OVM = gcoMap(r[12] && !r[12].error ? r[12].data : []);
     function OV(k){ return (OVM[k]!==undefined) ? OVM[k] : null; }
@@ -10472,7 +10476,7 @@ function computeWeightedGrade(callback){
         _dp.push({ key:(e.title||(e.kind==='final'?'Final':'Midterm')), w:examWeight(e), n:1, earned:(sc===null?0:sc) });
       });
       var dueTotal=dueWeightedPct(_dp);
-      callback({ course:course, comps:comps, total:total, perfTotal:perfTotal, dueTotal:dueTotal, dueParts:_dp, perChapter:prog, perArena:arenaBreakdown(arenas) });
+      callback({ course:course, comps:comps, total:total, perfTotal:perfTotal, dueTotal:dueTotal, dueParts:_dp, perChapter:prog, perArena:arenaBreakdown(arenas), curvedLetter:_curvedLetter });
     }
     if (examIds.length===0){ finish({}); return; }
     sb.from('im_exam_attempt').select('exam_id,item_id,points_earned,attempt_no,graded_at,submitted_value').eq('student_id',uid).in('exam_id',examIds).then(function(ea){
@@ -10577,7 +10581,10 @@ function gradeSummaryCard(summary){
   h+='<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">';
   h+='<h3 style="font-size:15px;margin:0;">Your grade so far</h3>';
   h+='<span class="mono" style="font-size:22px;color:var(--text-bright);font-weight:600;">'+pct+'%</span></div>';
-  h+='<div style="font-size:12.5px;color:var(--text-muted);margin:-2px 0 10px;">Letter grade: <b style="color:var(--navy);">'+esc(_letter)+'</b>'+(_pb!==null?(' \u2014 your score on everything due so far ('+Math.round(_pb*100)+'%). Work you did not do by its deadline counts as 0; work not yet due is not counted at all. The '+pct+'% above is different \u2014 it projects the whole course, so work not yet due counts as 0 there too.'):' \u2014 appears once something is due')+'</div>';
+  if(summary.curvedLetter){
+    h+='<div style="font-size:14px;margin:-2px 0 8px;">Curved letter grade: <b style="color:var(--navy);font-size:16px;">'+esc(summary.curvedLetter)+'</b> <span style="font-size:12px;color:var(--text-subtle);">\u2014 set by your instructor; this is your letter for the course.</span></div>';
+  }
+  h+='<div style="font-size:12.5px;color:var(--text-muted);margin:-2px 0 10px;">'+(summary.curvedLetter?'Letter before the curve':'Letter grade')+': <b style="color:var(--navy);">'+esc(_letter)+'</b>'+(_pb!==null?(' \u2014 your score on everything due so far ('+Math.round(_pb*100)+'%). Work you did not do by its deadline counts as 0; work not yet due is not counted at all. The '+pct+'% above is different \u2014 it projects the whole course, so work not yet due counts as 0 there too.'):' \u2014 appears once something is due')+'</div>';
   h+='<table class="data-table"><caption class="sr-only">Weighted grade components</caption><thead><tr><th scope="col">Component</th><th scope="col">Score</th><th scope="col">Weight</th></tr></thead><tbody>'+rows+'</tbody></table>';
   h+='<div style="font-size:12px;color:var(--text-subtle);margin-top:8px;">Weighted total of all components. Reading and quizzes update as you complete them. Arenas are scored on performance: each of the 13 arenas contributes the average of your attempts (up to two), and arenas you have not played count as 0. Exams you have not taken count as 0 until taken. This matches how your instructor\u2019s gradebook weights each part.</div>';
   h+='</div>';
