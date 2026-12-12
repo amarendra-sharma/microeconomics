@@ -10433,13 +10433,13 @@ function computeWeightedGrade(callback){
         }
       });
       gradedExams.forEach(function(e){ var _o=OV('exam:'+e.id); if(_o!==null){ scoreById[e.id]=_o; } });
-      var comps=[['Reading',reading,W.reading],['Quizzes',quizzes,W.quizzes],['Arenas',arenaScore,W.arenas]];
-      if(_asgProjected!==null && W.assignments>0){ comps.push(['Assignments', _asgProjected, W.assignments, _asgGraded===0]); }
-      if(attInfo && W.attendance>0){ comps.push(['Attendance', attInfo.score, W.attendance]); }
+      var comps=[['Reading',reading,W.reading,false,OV('reading')!==null],['Quizzes',quizzes,W.quizzes,false,OV('quizzes')!==null],['Arenas',arenaScore,W.arenas,false,OV('arenas')!==null]];
+      if(_asgProjected!==null && W.assignments>0){ comps.push(['Assignments', _asgProjected, W.assignments, _asgGraded===0, OV('assignments')!==null]); }
+      if(attInfo && W.attendance>0){ comps.push(['Attendance', attInfo.score, W.attendance, false, OV('attendance')!==null]); }
       gradedExams.forEach(function(e){
         var w=examWeight(e); if(!(w>0)){ return; }
         var sc=(scoreById && scoreById[e.id]!==undefined)?scoreById[e.id]:null;
-        comps.push([ (e.title||(e.kind==='final'?'Final':'Midterm')), sc!==null?sc:0, w, sc===null ]);
+        comps.push([ (e.title||(e.kind==='final'?'Final':'Midterm')), sc!==null?sc:0, w, sc===null, OV('exam:'+e.id)!==null ]);
       });
       var wsum=comps.reduce(function(s,x){return s+x[2];},0);
       var total=wsum>0?comps.reduce(function(s,x){return s+x[1]*x[2];},0)/wsum:0;
@@ -10568,7 +10568,9 @@ function gradeSummaryCard(summary){
   var rows='';
   summary.comps.forEach(function(c){
     var notTaken = c[3]===true;
-    var scoreCell = notTaken ? '<span style="color:var(--amber);">not yet taken</span>' : '<b>'+Math.round(c[1]*100)+'%</b>';
+    // c[4]: the instructor entered this grade in the gradebook. Students see that it was
+    // set, not the number itself (instructors see it in the gradebook and Detail).
+    var scoreCell = c[4]===true ? '<span style="color:var(--text-muted);">set by your instructor</span>' : (notTaken ? '<span style="color:var(--amber);">not yet taken</span>' : '<b>'+Math.round(c[1]*100)+'%</b>');
     rows+='<tr><th scope="row" style="font-weight:500;">'+esc(c[0])+'</th><td>'+scoreCell+'</td><td style="color:var(--text-subtle);">\u00d7 '+Math.round(c[2]*100)+'%</td></tr>';
   });
   var h='<div class="card" style="margin-bottom:16px;">';
@@ -11735,13 +11737,13 @@ function computeCompletion(courseId, uid, opts) {
       gradedExams.forEach(function(e){ var _o=OV('exam:'+e.id); if(_o!==null){ scoreById[e.id]=_o; } });
       // Exams ALWAYS count toward completion: an untaken exam scores 0, so a
       // student must take all exams to reach 100% / earn the certificate.
-      var comps=[['Reading',reading,W.reading],['Quizzes',quizzes,W.quizzes],['Arenas',arenaScore,W.arenas]];
-      if(_asgProjected!==null && W.assignments>0){ comps.push(['Assignments', _asgProjected, W.assignments, _asgGraded===0]); }
-      if(attInfo && W.attendance>0){ comps.push(['Attendance', attInfo.score, W.attendance]); }
+      var comps=[['Reading',reading,W.reading,false,OV('reading')!==null],['Quizzes',quizzes,W.quizzes,false,OV('quizzes')!==null],['Arenas',arenaScore,W.arenas,false,OV('arenas')!==null]];
+      if(_asgProjected!==null && W.assignments>0){ comps.push(['Assignments', _asgProjected, W.assignments, _asgGraded===0, OV('assignments')!==null]); }
+      if(attInfo && W.attendance>0){ comps.push(['Attendance', attInfo.score, W.attendance, false, OV('attendance')!==null]); }
       gradedExams.forEach(function(e){
         var w=examWeight(e); if(!(w>0)){ return; }
         var sc=(scoreById && scoreById[e.id]!==undefined)?scoreById[e.id]:null;
-        comps.push([ (e.title||(e.kind==='final'?'Final':'Midterm')), sc!==null?sc:0, w, sc===null ]);
+        comps.push([ (e.title||(e.kind==='final'?'Final':'Midterm')), sc!==null?sc:0, w, sc===null, OV('exam:'+e.id)!==null ]);
       });
       var wsum=comps.reduce(function(s,x){return s+x[2];},0);
       var total=wsum>0?comps.reduce(function(s,x){return s+x[1]*x[2];},0)/wsum:0;
@@ -11777,7 +11779,9 @@ function renderCompletion(host, course, comps, total) {
   var ringColor = eligible ? 'var(--green)' : 'var(--violet)';
   var bits = comps.map(function(c){
     var notTaken = c[3]===true;
-    var val = notTaken
+    var val = c[4]===true
+      ? '<span style="color:var(--text-muted);">set by your instructor</span>'
+      : notTaken
       ? '<span style="color:var(--amber);">not yet taken</span>'
       : '<b style="color:var(--text-bright);">'+Math.round(c[1]*100)+'%</b>';
     return '<span style="white-space:nowrap;">'+esc(c[0])+': '+val+' <span style="color:var(--text-subtle);">(\u00d7'+Math.round(c[2]*100)+'%)</span></span>';
