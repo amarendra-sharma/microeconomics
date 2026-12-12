@@ -360,6 +360,20 @@
     if (missing.length) {
       try { console.warn("IMQuiz: no generator for " + missing.join(", ") + " -- skipped. Fix CH_BANK or im-generators.js."); } catch (ce) {}
     }
+    /* Research draw log: report exactly which items this sitting drew, so the
+       random assignment of practice to students can be verified later. Best-effort:
+       the callback must never block or break the quiz. */
+    if (!isExam && instances.length && cfg.onDraw) {
+      try {
+        cfg.onDraw({
+          chapter: chapter,
+          bank_size: bank.length,
+          drawn: instances.map(function (dq) { return { generator_id: dq._genId, seed: dq._seed }; }),
+          skipped: missing.slice(),
+          rule: "uniform-without-replacement-v1"
+        });
+      } catch (de) { /* never block the quiz */ }
+    }
     if (!instances.length) {
       mountEl.innerHTML = "<p style='color:#991b1b;'>This chapter's question bank could not be loaded. Please tell your instructor \u2014 nothing has been recorded.</p>";
       return;

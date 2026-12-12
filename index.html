@@ -563,7 +563,7 @@
 <script src="im-generators.js?v=cc8"></script>
 <script src="im-econ160.js?v=finalfigs7"></script>
 <script src="mn-submit.js?v=retry1"></script>
-<script src="im-quiz.js?v=cc8"></script>
+<script src="im-quiz.js?v=drawlog1"></script>
 <script src="im-backend.js?v=retry1"></script>
 <script src="sheetwise-core.js?v=sw5"></script>
 <script src="sw-portal.js?v=sw11"></script>
@@ -573,7 +573,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-written-by-chapter';
+var SA_BUILD = 'intro-micro-portal-2026-12-quiz-drawlog';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -9615,6 +9615,24 @@ var QUIZ_PASS = 0.70;       // 70% to pass
 var QUIZ_MAX_ATTEMPTS = 1;  // graded quiz: a single attempt per chapter
 var QuizState = null;
 
+// Research draw log (im_77): one immutable im_quiz_draw row per graded-quiz
+// sitting, written when the questions are drawn. Best-effort and silent: a failed
+// insert never affects the quiz itself.
+function quizDrawLogger(cid) {
+  return function (d) {
+    try {
+      if (!State.user || !d || !d.drawn) { return; }
+      sb.from('im_quiz_draw').insert({
+        user_id: String(State.user.id), course_id: cid || null, chapter: d.chapter,
+        drawn: d.drawn, n_drawn: d.drawn.length, bank_size: d.bank_size,
+        skipped: d.skipped || [], draw_rule: d.rule || null, client_build: SA_BUILD
+      }).then(function (r) {
+        if (r && r.error) { try { console.warn('quiz draw log: ' + r.error.message); } catch (e1) {} }
+      }, function () {});
+    } catch (e) {}
+  };
+}
+
 function startGradedQuiz(chapter) {
   if (!chapter) { return; }
   var area = $('practiceArea');
@@ -9692,6 +9710,7 @@ function startGradedQuizCamera(chapter, cid, mode) {
     MNProctor.start(cfg, State.user);
     invalidateSchedule();
     IMQuiz.quiz({ chapter: chapter, count: QUIZ_LEN }, area, {
+      onDraw: quizDrawLogger(cid),
       onSubmit: function(res){ if (res && res.ok && !res.offline && MNProctor.isActive()) { MNProctor.finish(); } }
     });
   }, function(){ area.innerHTML = ''; });
@@ -9713,6 +9732,7 @@ function startGradedQuizSoft(chapter) {
   // which regenerates each question from its seed and grades server-side.
   invalidateSchedule();
   IMQuiz.quiz({ chapter: chapter, count: QUIZ_LEN }, area, {
+    onDraw: quizDrawLogger(State.payCourseId || State.selfCourseId),
     // Pilot courses only: close the proctoring session once the quiz is saved.
     onSubmit: function (res) {
       if (res && res.ok && !res.offline && MNProctor.usingPx && MNProctor.usingPx()) { MNProctor.finish(); }
