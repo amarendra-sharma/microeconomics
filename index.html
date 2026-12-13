@@ -880,6 +880,13 @@ function dueChapters(quizDeadlines, nowMs){
   });
   return out;
 }
+/* Chapters that count toward the letter grade: the due ones, up to the course's
+   graded_chapter_max (im_course, e.g. 14 when chapters 15-17 are extra). */
+function gradedDueChapters(course, quizDeadlines, nowMs){
+  var mx=(course && course.graded_chapter_max!==null && course.graded_chapter_max!==undefined) ? Number(course.graded_chapter_max) : 0;
+  var out=dueChapters(quizDeadlines, nowMs);
+  return (mx>0) ? out.filter(function(ch){ return Number(ch)<=mx; }) : out;
+}
 function dueArenaSlugs(arenaDeadlines, nowMs, slugs){
   var out=[];
   (arenaDeadlines||[]).forEach(function(d){
@@ -2730,7 +2737,7 @@ function renderGradebook(host){
         // per component for the whole section; a student who did not do a due
         // item scores 0 on it rather than dropping it from their denominator.
         var _now=Date.now();
-        var _dueCh=dueChapters(ar[9]&&ar[9].data?ar[9].data:[], _now);
+        var _dueCh=gradedDueChapters(c, ar[9]&&ar[9].data?ar[9].data:[], _now);
         var _dueAr=dueArenaSlugs(ar[10]&&ar[10].data?ar[10].data:[], _now, gradedArenaSlugs(c));
         var _dueChSet={}; _dueCh.forEach(function(x){ _dueChSet[x]=true; });
         var _dueArSet={}; _dueAr.forEach(function(x){ _dueArSet[x]=true; });
@@ -10343,7 +10350,7 @@ function computeWeightedGrade(callback){
   var courseId = State.payCourseId || State.selfCourseId;
   if (!uid || !courseId) { callback(null); return; }
   Promise.all([
-    sb.from('im_course').select('id,title,owner_id,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas').eq('id', courseId).maybeSingle(),
+    sb.from('im_course').select('id,title,owner_id,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas,graded_chapter_max').eq('id', courseId).maybeSingle(),
     sb.from('im_chapter_progress').select('chapter,reading_done,quiz_passed,quiz_score').eq('student_id', uid).eq('course_id', courseId),
     sb.from('im_attempt').select('arena_slug,is_correct,created_at').eq('user_id', uid).eq('course_id', courseId),
     sb.from('im_exam').select('id,kind,title,total_points,item_ids,weight,attempt_scoring,is_manual,closes_at').eq('course_id', courseId).eq('is_published', true),
@@ -10386,7 +10393,7 @@ function computeWeightedGrade(callback){
     // ---- DUE-TO-DATE tallies: the basis for the letter grade. Same rule as
     // the instructor gradebook (see dueWeightedPct) so the two always agree.
     var _now=Date.now();
-    var _dueCh=dueChapters(r[10]&&r[10].data?r[10].data:[], _now);
+    var _dueCh=gradedDueChapters(course, r[10]&&r[10].data?r[10].data:[], _now);
     var _dueAr=dueArenaSlugs(r[11]&&r[11].data?r[11].data:[], _now, gradedArenaSlugs(course));
     var _dueChSet={}; _dueCh.forEach(function(x){ _dueChSet[x]=true; });
     var _dRead=0, _dQuiz=0;
