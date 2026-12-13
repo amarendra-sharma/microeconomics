@@ -37,7 +37,7 @@
   }
 
   var sb = global.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
-  try { console.log('%cim-progress build: micro-2026-08-reading-robust | project: ' + SUPABASE_URL, 'color:#0f3d9e;font-weight:bold'); } catch (e) {}
+  try { console.log('%cim-progress build: micro-2026-12-reading-log-1 | project: ' + SUPABASE_URL, 'color:#0f3d9e;font-weight:bold'); } catch (e) {}
 
   // Cached identity, resolved once.
   var ready = null;          // a Promise resolving to { user, courseId } or null
@@ -494,6 +494,10 @@
         secs[s].trivial = false;
       }
       secs[s].dwell = 0; secs[s].seen = false; secs[s].passed = false; secs[s].attempt = 0; secs[s].shown = false;
+      // research log fields (im_reading_section)
+      secs[s].passedAt = null; secs[s].arm = null; secs[s].preq = false; secs[s].preDone = false; secs[s].preShown = false;
+      secs[s].preCorrect = null; secs[s].noCheck = false; secs[s].exposed = false; secs[s].checkType = secs[s].trivial ? "none" : null;
+      secs[s].fDwell = 0; secs[s].fAttempt = 0; secs[s].fPassed = false; secs[s].fPre = false;
       totalReq += secs[s].reqMs;
     }
 
@@ -517,8 +521,9 @@
       }
       secs[s].cands = cands;
       for (var ci = 0; ci < cands.length && !built; ci++) { built = rcBuildCheck(cands[ci], distractPool); }
-      if (!built) { built = rcProseCheck(secs[s].text, distractPool); }
+      if (!built) { built = rcProseCheck(secs[s].text, distractPool); if (built) { secs[s]._prose = true; } }
       secs[s].check = built;                 // may still be null -> time-gated confirm
+      secs[s].checkType = !built ? "confirm" : (secs[s]._prose ? "prose" : "term");
     }
 
     var floorMs = Math.max(45000, totalReq);
@@ -529,6 +534,86 @@
     var done = false, recorded = false;
     var cur = 0;                              // sequential: first incomplete section
     var totalActive = 0;
+
+    // ---- Research logging: batched, written only at flush points ----------
+    // (on completion, when the tab is hidden, on page exit, on teardown).
+    // Each flush writes ONE session-segment row + one row per section that
+    // changed since the last flush (deltas), in two inserts. No per-tick writes.
+    var segStart = Date.now(), fActive = 0, flushing = false;
+    function newId() {
+      try { if (global.crypto && global.crypto.randomUUID) { return global.crypto.randomUUID(); } } catch (e) {}
+      return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, function (ch) {
+        var r = Math.random() * 16 | 0; return (ch === "x" ? r : (r & 3 | 8)).toString(16); });
+    }
+    function markPassed(i) { if (!secs[i].passed) { secs[i].passed = true; secs[i].passedAt = new Date().toISOString(); } }
+    function flushLog() {
+      if (flushing) { return; }
+      var rows = [], i, sc;
+      for (i = 0; i < secs.length; i++) {
+        sc = secs[i];
+        var dD = Math.round(sc.dwell - sc.fDwell), dA = sc.attempt - sc.fAttempt;
+        var newPass = sc.passed && !sc.fPassed, newPre = sc.preDone && !sc.fPre;
+        if (dD <= 0 && dA <= 0 && !newPass && !newPre) { continue; }
+        rows.push({ i: i, dwell_ms: Math.max(0, dD), check_attempts: Math.max(0, dA), newPass: newPass, newPre: newPre });
+      }
+      var dActive = Math.round(totalActive - fActive);
+      if (!rows.length && dActive < 2000) { return; }
+      flushing = true;
+      var sid = newId(), started = new Date(segStart).toISOString(), ended = new Date().toISOString();
+      // mark as flushed now (optimistic) so a second trigger does not double count
+      for (i = 0; i < rows.length; i++) { sc = secs[rows[i].i]; sc.fDwell = sc.dwell; sc.fAttempt = sc.attempt; if (rows[i].newPass) { sc.fPassed = true; } if (rows[i].newPre) { sc.fPre = true; } }
+      fActive = totalActive; segStart = Date.now();
+      resolveContext().then(function (c) {
+        if (!c || !c.user) { flushing = false; return; }
+        return sb.from("im_reading_session").insert({
+          id: sid, course_id: c.courseId || null, chapter: chapterNum,
+          started_at: started, ended_at: ended, active_ms: dActive,
+          sections_total: secs.length, sections_passed: nDone(), completed: !!done,
+          automated: !!automated, client_build: "reading-log-1"
+        }).then(function (r) {
+          if (r && r.error) { flushing = false; try { console.warn("im-progress: reading log not saved: " + r.error.message); } catch (e) {} return; }
+          if (!rows.length) { flushing = false; return; }
+          var out = rows.map(function (x) {
+            var q = secs[x.i];
+            return { session_id: sid, course_id: c.courseId || null, chapter: chapterNum, section_idx: x.i,
+              heading: rcClean(q.el && q.el.textContent ? q.el.textContent : "").slice(0, 160),
+              words: q.words, req_ms: q.reqMs, dwell_ms: x.dwell_ms, check_type: q.noCheck ? "skipped" : q.checkType,
+              check_attempts: x.check_attempts, pre_asked: x.newPre ? true : null, pre_correct: x.newPre ? q.preCorrect : null,
+              passed: x.newPass ? true : null, passed_at: x.newPass ? q.passedAt : null, arm: q.arm };
+          });
+          return sb.from("im_reading_section").insert(out).then(function (r2) {
+            flushing = false;
+            if (r2 && r2.error) { try { console.warn("im-progress: section log not saved: " + r2.error.message); } catch (e) {} }
+          });
+        });
+      }).catch(function () { flushing = false; });
+    }
+
+    // ---- Reading experiments (only when one is live for this course) -------
+    // Experiment id must start with "reading-" and have unit "section".
+    // Arms understood here: "control" (normal), "prequestion" (the section's
+    // check is asked once as a guess BEFORE reading; the normal checkpoint after
+    // reading is the post-test), "no_checkpoint" (time on the section only).
+    if (global.MNExp) {
+      resolveContext().then(function (c) {
+        if (!c || !c.user || !c.courseId) { return; }
+        return global.MNExp.load(sb, c.courseId).then(function (exps) {
+          var exp = null;
+          for (var e = 0; e < exps.length; e++) { if (/^reading-/.test(exps[e].id) && exps[e].unit === "section") { exp = exps[e]; break; } }
+          if (!exp) { return; }
+          var units = [], idx = [];
+          for (var i = 0; i < secs.length; i++) { if (!secs[i].trivial && secs[i].check) { units.push(chapterNum + "." + i); idx.push(i); } }
+          var m = global.MNExp.assignAll(exp, c.user.id, units);
+          for (var k = 0; k < idx.length; k++) {
+            var sc = secs[idx[k]]; if (sc.dwell > 0 || sc.passed) { continue; }   // already started: leave as is
+            sc.arm = m[chapterNum + "." + idx[k]] || null; sc.exp = exp; sc.courseId = c.courseId;
+            if (sc.arm === "prequestion") { sc.preq = true; }
+            if (sc.arm === "no_checkpoint") { sc.noCheck = true; }
+          }
+          pump();
+        });
+      }).catch(function () {});
+    }
 
     var ind = document.createElement("div");
     ind.setAttribute("data-sa-reading-indicator", "1");
@@ -559,6 +644,26 @@
       ind.innerHTML = '<b style="color:#34d399;">\u2713 Chapter ' + chapterNum + ' read</b><div style="opacity:.85;margin-top:2px;">Reading credit saved.</div>';
     }
 
+    function showPre(i) {
+      var sc = secs[i], built = sc.check;
+      sc.preShown = true;
+      ind.innerHTML = '<div style="font-weight:700;color:#FBBF24;margin-bottom:4px;">Before you read \u2014 Section ' + (i + 1) + '</div>' +
+        '<div style="margin-bottom:8px;">Take a guess. It is not graded; the answer is in the section below.</div>' +
+        '<div style="background:rgba(255,255,255,.06);border-radius:8px;padding:9px 11px;margin-bottom:10px;color:#e9e6fb;">' + rcEscHtml(built.blanked) + "</div>";
+      built.options.forEach(function (opt, oi) {
+        var btn = document.createElement("button");
+        btn.textContent = opt;
+        btn.style.cssText = "display:block;width:100%;text-align:left;margin:5px 0;padding:8px 10px;border:1px solid rgba(251,191,36,.4);border-radius:8px;background:#241a54;color:#F0EEFA;font:13px system-ui,sans-serif;cursor:pointer;";
+        btn.addEventListener("click", function () {
+          if (sc.preDone) { return; }
+          sc.preCorrect = (oi === built.answerIdx); sc.preDone = true;
+          ind.innerHTML = '<b>Thanks \u2014 now read the section.</b><div style="opacity:.85;margin-top:4px;">You will see this question again after reading.</div>';
+          setTimeout(function () { pump(); }, 1500);
+        });
+        ind.appendChild(btn);
+      });
+    }
+
     function showCheck(i) {
       var sc = secs[i];
       sc.shown = true;
@@ -570,7 +675,7 @@
         var okb = document.createElement("button");
         okb.textContent = "I\u2019ve read this section \u2014 continue";
         okb.style.cssText = "display:block;width:100%;margin-top:6px;padding:9px 10px;border:1px solid rgba(155,123,255,.5);border-radius:8px;background:#241a54;color:#F0EEFA;font:13px system-ui,sans-serif;cursor:pointer;";
-        okb.addEventListener("click", function () { sc.passed = true; cur = i + 1; pump(); });
+        okb.addEventListener("click", function () { markPassed(i); cur = i + 1; pump(); });
         ind.appendChild(okb);
         return;
       }
@@ -584,7 +689,7 @@
         btn.textContent = opt;
         btn.style.cssText = "display:block;width:100%;text-align:left;margin:5px 0;padding:8px 10px;border:1px solid rgba(155,123,255,.4);border-radius:8px;background:#241a54;color:#F0EEFA;font:13px system-ui,sans-serif;cursor:pointer;";
         btn.addEventListener("click", function () {
-          if (oi === built.answerIdx) { sc.passed = true; cur = i + 1; pump(); }
+          if (oi === built.answerIdx) { markPassed(i); cur = i + 1; pump(); }
           else {
             sc.attempt++;
             // swap in a different question (next term candidate, else a fresh prose cloze)
@@ -607,8 +712,10 @@
       if (cur >= secs.length) { maybeComplete(); return; }
       var sc = secs[cur];
       if (!sc.seen) { paint("Scroll down to section " + (cur + 1) + " to continue."); return; }
+      if (sc.exp && !sc.exposed && global.MNExp) { sc.exposed = true; global.MNExp.expose(sb, sc.exp, sc.courseId, chapterNum + "." + cur, sc.arm, { section_idx: cur }); }
+      if (sc.preq && !sc.preDone && sc.check) { if (!sc.preShown) { showPre(cur); } return; }
       if (sc.dwell < sc.reqMs) { paint("Keep reading this section\u2026"); return; }
-      if (sc.trivial) { sc.passed = true; cur = cur + 1; pump(); return; }
+      if (sc.trivial || sc.noCheck) { markPassed(cur); cur = cur + 1; pump(); return; }
       if (sc.passed) { cur = cur + 1; pump(); return; }
       if (!sc.shown) { showCheck(cur); return; }
       // else: a checkpoint is on screen awaiting a correct answer
@@ -621,6 +728,7 @@
       if (totalActive < floorMs) { return; }
       done = true; showDone();
       if (!recorded) { recorded = true; markReadingDone(chapterNum); }
+      flushLog();
       setTimeout(function () { if (ind && ind.parentNode) { ind.style.transition = "opacity .6s"; ind.style.opacity = "0"; setTimeout(function () { if (ind.parentNode) { ind.parentNode.removeChild(ind); } }, 700); } }, 4500);
     }
 
@@ -653,12 +761,14 @@
       var active = (document.visibilityState === "visible") && ((now - lastHuman) <= RC_IDLE_MS);
       if (active) {
         totalActive += elapsed;
-        if (cur < secs.length && secs[cur].seen && !secs[cur].passed) { secs[cur].dwell += elapsed; }
+        if (cur < secs.length && secs[cur].seen && !secs[cur].passed && !(secs[cur].preq && !secs[cur].preDone)) { secs[cur].dwell += elapsed; }
       }
       pump();
     }, 1000);
-    function onVis() { lastTick = Date.now(); }
+    function onVis() { lastTick = Date.now(); if (document.visibilityState === "hidden") { flushLog(); } }
+    function onHide() { flushLog(); }
     document.addEventListener("visibilitychange", onVis);
+    global.addEventListener("pagehide", onHide);
 
     pump();
 
@@ -666,7 +776,9 @@
       teardown: function () {
         if (io) { io.disconnect(); }
         clearInterval(timer);
+        flushLog();
         document.removeEventListener("visibilitychange", onVis);
+        global.removeEventListener("pagehide", onHide);
         document.removeEventListener("pointerdown", onHuman, true);
         document.removeEventListener("keydown", onHuman, true);
         document.removeEventListener("wheel", onHuman, true);

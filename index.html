@@ -379,6 +379,7 @@
       <div class="nav-group-label" style="padding-left:0;">My course</div>
       <select id="stuCoursePick" title="Choose which course to view" style="width:100%;padding:8px 10px;border-radius:10px;background:rgba(255,255,255,.04);border:1px solid var(--border-strong);color:var(--text-bright);font-family:inherit;font-size:13px;"></select>
     </div>
+    <div class="hidden" id="stuResearchWrap" style="padding:0 14px 10px;"><a href="#" id="stuResearchLink" style="font-size:12px;color:var(--text-muted);text-decoration:underline;">Research participation</a></div>
     <div class="nav-group">
       <div class="nav-group-label">Learn</div>
       <div class="nav-item active" data-view="home"><span class="ico">&#8962;</span> Home</div>
@@ -574,7 +575,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-quiz-drawlog';
+var SA_BUILD = 'intro-micro-portal-2026-12-research-consent';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -1224,6 +1225,7 @@ function enterApp(user){
     renderChapters(); renderArenas(); fillPracticeChapters();
     try{ renderStuCoursePick(); }catch(e){}
     if(State.role!=='professor' && State.role!=='admin'){ setTimeout(function(){ try{ maybeAskStuCourse(); }catch(e){} }, 400); }
+    setTimeout(function(){ try{ if(!document.getElementById('stuPickModal')){ maybeAskResearchConsent(false); } }catch(e){} }, 1200);
     maybeHandleInboundCourse();
     try{ refreshAnnBadge(); }catch(e){}
   });
@@ -8658,6 +8660,7 @@ function setStuCourse(id){
   renderStuCoursePick();
   try{ renderChapters(); renderArenas(); fillPracticeChapters(); }catch(e){}
   try{ refreshAnnBadge(); }catch(e){}
+  try{ maybeAskResearchConsent(false); }catch(e){}
   var v = (typeof currentView!=='undefined' && isStudentView(currentView)) ? currentView : 'home';
   switchView(v);
   return true;
@@ -8682,6 +8685,65 @@ function maybeAskStuCourse(){
       setStuCourse(id);
     });
   });
+}
+/* ---- Research consent (asked once per course and consent version) ----
+   OFF unless an administrator has set im_research_setting.consent_enabled for
+   the course with IRB-approved wording and a version label. Changing the
+   version asks everyone again. The answer never affects access or grades, and
+   instructors see only totals (im_research_consent_counts), never who agreed. */
+var _rcAskedThisLoad = {};
+function researchCourseId(){ return State.stuCourseId || State.payCourseId || State.selfCourseId || null; }
+function maybeAskResearchConsent(force){
+  var wrap = $('stuResearchWrap');
+  if(State.guest || !State.user || State.role==='professor' || State.role==='admin' || State.isTA){ if(wrap){ hide(wrap); } return; }
+  var cid = researchCourseId(); if(!cid){ if(wrap){ hide(wrap); } return; }
+  sb.from('im_research_setting').select('course_id,consent_enabled,consent_version,consent_title,consent_body').eq('course_id', cid).maybeSingle().then(function(r){
+    var st = r && r.data ? r.data : null;
+    if(r && r.error){ if(wrap){ hide(wrap); } return; }      // table not there yet: do nothing
+    if(!st || !st.consent_enabled || !st.consent_version || !st.consent_body){ if(wrap){ hide(wrap); } return; }
+    if(wrap){ show(wrap); }
+    var link = $('stuResearchLink');
+    if(link && !link.__wired){ link.__wired = true; link.addEventListener('click', function(ev){ ev.preventDefault(); maybeAskResearchConsent(true); }); }
+    sb.from('im_research_consent').select('decision,age_18_plus,decided_at').eq('course_id', cid).eq('consent_version', st.consent_version)
+      .order('decided_at', { ascending:false }).limit(1).then(function(cr){
+        var last = cr && cr.data && cr.data[0] ? cr.data[0] : null;
+        if(!force && (last || _rcAskedThisLoad[cid + '|' + st.consent_version])){ return; }
+        showResearchConsent(cid, st, last);
+      }, function(){});
+  }, function(){});
+}
+function showResearchConsent(cid, st, last){
+  if(document.getElementById('researchConsentModal')){ return; }
+  _rcAskedThisLoad[cid + '|' + st.consent_version] = 1;
+  var paras = String(st.consent_body).split(/\n\s*\n/).map(function(p){ return '<p style="margin:0 0 10px;">' + esc(p).replace(/\n/g,'<br>') + '</p>'; }).join('');
+  var m = document.createElement('div'); m.className = 'modal-bg'; m.id = 'researchConsentModal';
+  m.innerHTML = '<div class="modal" style="max-width:620px;max-height:88vh;display:flex;flex-direction:column;">' +
+    '<h2 style="margin-bottom:6px;">' + esc(st.consent_title || 'Invitation to take part in a research study') + '</h2>' +
+    '<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Version ' + esc(st.consent_version) + (last ? (' · your current answer: <b>' + (last.decision==='consent' ? 'yes' : 'no') + '</b>') : '') + '</div>' +
+    '<div style="overflow:auto;flex:1;font-size:14px;line-height:1.55;padding-right:6px;border-top:1px solid var(--border);border-bottom:1px solid var(--border);padding-top:10px;">' + paras + '</div>' +
+    '<div style="font-size:13px;color:var(--text-muted);margin:10px 0;">Your answer does not change your access to the course, your assignments or your grades. Your instructor will not see your answer while the course is running. You can change it any time from <b>Research participation</b> in the sidebar.</div>' +
+    '<label style="display:flex;gap:8px;align-items:center;font-size:14px;margin-bottom:12px;"><input type="checkbox" id="rcAge"> I am 18 years of age or older.</label>' +
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;">' +
+      '<button class="btn btn-ghost" id="rcYes" style="flex:1;min-width:200px;" disabled>Yes, include my data</button>' +
+      '<button class="btn btn-ghost" id="rcNo" style="flex:1;min-width:200px;">No, do not include my data</button>' +
+    '</div>' +
+    '<div style="text-align:center;margin-top:10px;"><a href="#" id="rcLater" style="font-size:12px;color:var(--text-muted);">Decide later</a></div>' +
+    '<div id="rcMsg" style="font-size:12px;margin-top:6px;min-height:1em;"></div></div>';
+  document.body.appendChild(m);
+  var age = $('rcAge'), yes = $('rcYes'), no = $('rcNo');
+  age.addEventListener('change', function(){ yes.disabled = !age.checked; });
+  function close(){ if(m.parentNode){ m.parentNode.removeChild(m); } }
+  function save(decision){
+    yes.disabled = true; no.disabled = true;
+    sb.from('im_research_consent').insert({ course_id: cid, consent_version: st.consent_version, decision: decision, age_18_plus: !!age.checked }).then(function(r){
+      if(r && r.error){ $('rcMsg').innerHTML = '<span style="color:#fca5a5;">Could not save your answer. Please try again.</span>'; yes.disabled = !age.checked; no.disabled = false; return; }
+      $('rcMsg').innerHTML = '<span style="color:#34d399;">' + (decision==='consent' ? 'Thank you. Your answer is saved.' : 'Your answer is saved. Your data will not be used for research.') + '</span>';
+      setTimeout(close, 1600);
+    }, function(){ $('rcMsg').textContent = 'Could not reach the server. Please try again.'; yes.disabled = !age.checked; no.disabled = false; });
+  }
+  yes.addEventListener('click', function(){ if(age.checked){ save('consent'); } });
+  no.addEventListener('click', function(){ save('decline'); });
+  $('rcLater').addEventListener('click', function(ev){ ev.preventDefault(); close(); });
 }
 function ensureProfileAndCourse() {
   var uid = State.user.id;
