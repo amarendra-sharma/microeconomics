@@ -557,6 +557,7 @@
 <div id="modalHost"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="mn-course-files.js?v=1" data-fam="im" data-client="sb"></script>
 <script src="mn-proctor.js?v=cam1"></script>
 <script src="px-proctor.js?v=px6"></script>
 <script src="im-diagrams.js?v=grid1"></script>
@@ -1786,7 +1787,7 @@ function renderMaterials(host){
   if(!needCourse(host)){ return; }
   host.innerHTML='<div class="card" style="margin-bottom:16px;">'+
     '<h3 style="font-size:16px;margin-bottom:4px;">Add lecture material</h3>'+
-    '<p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Share a link to a video or slides (YouTube, Google Drive, Panopto, Dropbox, etc.). You name it; students get a clickable list. Nothing is uploaded here \u2014 just the link.</p>'+
+    '<p style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">Share a link to a video or slides (YouTube, Google Drive, Panopto, Dropbox, etc.). You name it; students get a clickable list. Or upload a file below (PDF, slides, documents, spreadsheets \u2014 up to 25 MB each).</p>'+
     '<div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;align-items:end;">'+
       '<div class="field"><label>Title</label><input id="matTitle" placeholder="e.g. Week 3: Repeated Games lecture"></div>'+
       '<div class="field"><label>Link (URL)</label><input id="matUrl" placeholder="https://\u2026"></div>'+
@@ -1795,11 +1796,12 @@ function renderMaterials(host){
     '<div id="matMsg" class="msg"></div>'+
     '<button class="btn btn-primary btn-sm" id="matAdd" style="margin-top:8px;">Add material</button></div>'+
     '<div id="matList">'+loadingCard()+'</div>';
+  if(window.MNFiles){ MNFiles.attach({ urlInput:$('matUrl'), titleInput:$('matTitle'), kindSelect:$('matKind'), courseId:State.teachCourseId }); }
   $('matAdd').addEventListener('click', function(){
     var title=$('matTitle').value.trim(), url=$('matUrl').value.trim(), kind=$('matKind').value;
     var e=$('matMsg');
     if(!title || !url){ e.className='msg err'; e.textContent='Enter a title and a link.'; return; }
-    if(url.indexOf('http')!==0){ e.className='msg err'; e.textContent='Link must start with http:// or https://'; return; }
+    if(url.indexOf('http')!==0 && url.indexOf('mnfile:')!==0){ e.className='msg err'; e.textContent='Link must start with http:// or https:// (or use Upload a file).'; return; }
     $('matAdd').disabled=true;
     sb.from('im_material').insert({ course_id:State.teachCourseId, title:title, url:url, kind:kind, created_by:State.user.id }).then(function(r){
       $('matAdd').disabled=false;
@@ -1853,7 +1855,7 @@ function loadMaterialsList(){
     rows.forEach(function(m,i){
       html+='<div style="display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--border);">'+
         '<div style="flex:1;"><span style="margin-right:6px;">'+matIcon(m.kind)+'</span>'+matLink(m,'color:var(--violet);text-decoration:none;')+
-        '<div style="font-size:11px;color:var(--text-subtle);margin-top:2px;">'+(m.body?'Posted by Asha \u00b7 opens in the viewer':esc(m.url))+'</div></div>'+
+        '<div style="font-size:11px;color:var(--text-subtle);margin-top:2px;">'+(m.body?'Posted by Asha \u00b7 opens in the viewer':esc(window.MNFiles?MNFiles.label(m.url):m.url))+'</div></div>'+
         '<span class="inline-actions">'+
           '<button class="btn btn-ghost btn-sm" data-mup="'+i+'"'+(i===0?' disabled aria-disabled="true"':'')+' aria-label="Move '+esc(m.title)+' up">\u2191</button>'+
           '<button class="btn btn-ghost btn-sm" data-mdown="'+i+'"'+(i===rows.length-1?' disabled aria-disabled="true"':'')+' aria-label="Move '+esc(m.title)+' down">\u2193</button>'+
@@ -1864,7 +1866,7 @@ function loadMaterialsList(){
     wireMatBodies($('matList'));
     Array.prototype.forEach.call($('matList').querySelectorAll('[data-delmat]'), function(b){ b.addEventListener('click', function(){
       if(!confirm('Remove this material?')){ return; }
-      sb.from('im_material').delete().eq('id',b.getAttribute('data-delmat')).then(loadMaterialsList);
+      (window.MNFiles ? MNFiles.deleteMaterial('im_material',b.getAttribute('data-delmat')) : sb.from('im_material').delete().eq('id',b.getAttribute('data-delmat'))).then(loadMaterialsList);
     }); });
     Array.prototype.forEach.call($('matList').querySelectorAll('[data-mup]'), function(b){ b.addEventListener('click', function(){ moveMaterial(rows, parseInt(b.getAttribute('data-mup'),10), -1); }); });
     Array.prototype.forEach.call($('matList').querySelectorAll('[data-mdown]'), function(b){ b.addEventListener('click', function(){ moveMaterial(rows, parseInt(b.getAttribute('data-mdown'),10), 1); }); });
