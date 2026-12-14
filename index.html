@@ -575,7 +575,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-lti';
+var SA_BUILD = 'intro-micro-portal-2026-12-lti2';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -12155,26 +12155,40 @@ function imLtiApi(payload, cb){
   });
 }
 // Gradebook: a "Send grades to LMS" button, shown only for courses connected to an LMS.
+// Confirmation and results are shown in the page (no window.confirm/alert: LMS frames
+// and embedded browsers often block or auto-cancel those dialogs).
 function imLtiGradebookSlot(c, computed){
   if(!c || !c.id || !$('ltiGbSlot')){ return; }
   imLtiApi({ action:'status', course_id:c.id }, function(err, d){
     var slot=$('ltiGbSlot');
     if(err || !d || !d.linked || !slot){ return; }
     if(!d.grades){ slot.innerHTML='<span class="tag dim" title="Grades can be sent once MacroNations has been launched from a graded LMS link.">LMS connected</span> '; return; }
-    var tip = d.last ? (' title="Last sent '+esc(new Date(d.last.created_at).toLocaleString())+': '+esc(d.last.sent)+' grade(s)"') : '';
-    slot.innerHTML='<button class="btn btn-ghost btn-sm" id="ltiSendBtn"'+tip+'>Send grades to LMS</button> ';
-    $('ltiSendBtn').addEventListener('click', function(){
-      var scores=[];
-      (computed||[]).forEach(function(g){ if(g && g.sid && g.letterBasis!==null && g.letterBasis!==undefined){ scores.push({ student_id:g.sid, score:g.letterBasis }); } });
-      if(!scores.length){ alert('There are no grades to send yet.'); return; }
-      if(!window.confirm('Send each student’s “To date” grade (the one the letter uses, including any override) to the LMS gradebook as a percentage?\n\n'+scores.length+' student(s). Anyone who has never opened MacroNations from the LMS is skipped.')){ return; }
-      var b=$('ltiSendBtn'); b.disabled=true; b.textContent='Sending…';
+    var scores=[];
+    (computed||[]).forEach(function(g){ if(g && g.sid && g.letterBasis!==null && g.letterBasis!==undefined){ scores.push({ student_id:g.sid, score:g.letterBasis }); } });
+    var last = d.last ? ('Last sent '+new Date(d.last.created_at).toLocaleString()+': '+d.last.sent+' grade(s).') : '';
+    function idle(msg){
+      slot.innerHTML='<button class="btn btn-ghost btn-sm" id="ltiSendBtn" title="'+esc(last)+'">Send grades to LMS</button> '+
+        (msg ? '<span id="ltiSendMsg" role="status" style="font-size:12.5px;margin-right:8px;">'+msg+'</span> ' : '');
+      $('ltiSendBtn').addEventListener('click', ask);
+    }
+    function ask(){
+      if(!scores.length){ idle('<span style="color:var(--text-muted);">No grades to send yet.</span>'); return; }
+      slot.innerHTML='<span role="status" style="font-size:12.5px;margin-right:6px;">Send the “To date” grade (incl. overrides) for '+scores.length+' student(s)? Anyone who never opened MacroNations from the LMS is skipped.</span>'+
+        '<button class="btn btn-sm" id="ltiSendYes">Confirm send</button> <button class="btn btn-ghost btn-sm" id="ltiSendNo">Cancel</button> ';
+      $('ltiSendNo').addEventListener('click', function(){ idle(''); });
+      $('ltiSendYes').addEventListener('click', send);
+    }
+    function send(){
+      slot.innerHTML='<span role="status" style="font-size:12.5px;margin-right:8px;">Sending grades to the LMS…</span> ';
       imLtiApi({ action:'send_grades', course_id:c.id, scores:scores }, function(e2, r){
-        b.disabled=false; b.textContent='Send grades to LMS';
-        if(e2){ alert('Could not send grades: '+e2); return; }
-        alert('Sent '+r.sent+' grade(s) to the LMS.'+(r.skipped?(' Skipped '+r.skipped+' (never launched from the LMS).'):'')+(r.failed?('\nFailed: '+r.failed+'. '+(r.errors||[]).join(' | ')):''));
+        if(e2){ idle('<span style="color:#d9534f;">Could not send grades: '+esc(e2)+'</span>'); return; }
+        last='Last sent '+new Date().toLocaleString()+': '+r.sent+' grade(s).';
+        var m='Sent '+r.sent+' grade(s) to the LMS.'+(r.skipped?(' Skipped '+r.skipped+' (never launched from the LMS).'):'');
+        if(r.failed){ m+=' <span style="color:#d9534f;">Failed: '+r.failed+'. '+esc((r.errors||[]).join(' | '))+'</span>'; }
+        idle(m);
       });
-    });
+    }
+    idle('');
   });
 }
 
