@@ -575,7 +575,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-research-consent';
+var SA_BUILD = 'intro-micro-portal-2026-12-lti';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -3012,7 +3012,7 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
   });
   var html='<div style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">'+
     '<div style="font-size:12.5px;color:var(--text-muted);max-width:620px;"><b>To date</b> is the number the <b>Letter</b> comes from: performance on everything whose deadline has passed, with work not done counted as 0, so every student is marked out of the same total. <b>Weighted</b> projects the whole course instead \u2014 work not yet due also counts as 0 there, so it stays low early in the term. <b>Assignments</b> are shown for reference; to fold them (or participation) into a student\u2019s final grade, use the <b>Override</b> column \u2014 an entered override becomes the Final grade, the Letter, and what the CSV exports.</div>'+
-    '<button class="btn btn-ghost btn-sm" id="gsBtn">Grade scale</button> <button class="btn btn-ghost btn-sm" id="attImpBtn">Import attendance CSV</button> <button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button></div>'+
+    '<span id="ltiGbSlot"></span><button class="btn btn-ghost btn-sm" id="gsBtn">Grade scale</button> <button class="btn btn-ghost btn-sm" id="attImpBtn">Import attendance CSV</button> <button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button></div>'+
     '<div style="font-size:12px;color:var(--text-subtle);margin:-6px 0 10px;">Click any score to type in a grade for that student. Edited cells are marked <span class="tag violet">edited</span>; removing the edit restores the computed score.</div>';
   // build dynamic exam column headers (one per published exam)
   var examCols=gradedExams.map(function(e){
@@ -3058,6 +3058,7 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
   });
   html+='</tbody></table></div>';
   host.innerHTML=html;
+  try{ imLtiGradebookSlot(c, computed); }catch(_lti){}
   Array.prototype.forEach.call(host.querySelectorAll('[data-sortkey]'), function(th){
     th.addEventListener('click', function(){
       var k=th.getAttribute('data-sortkey');
@@ -12096,9 +12097,94 @@ function runDiagnostics() {
 /* ====================================================================
    BOOT
    ==================================================================== */
+/* ====================================================================
+   LTI 1.3 (im-lti edge function). An LMS launch lands here as
+   index.html#lti_th=<one-time token>&lti_course=<course id>&lti_view=<view>.
+   Without that fragment nothing below runs.
+   ==================================================================== */
+var IM_LTI_FN = SUPABASE_URL + '/functions/v1/im-lti/api';
+var IM_LTI_VIEWS = ['home','chapters','practice','arenas','myexams','myassignments','mygrades'];
+function imLtiParse(){
+  var h = (window.location.hash||'').replace(/^#/,'');
+  if(h.indexOf('lti_th=')<0){ return null; }
+  var o = {};
+  h.split('&').forEach(function(kv){ var i=kv.indexOf('='); if(i>0){ try{ o[decodeURIComponent(kv.slice(0,i))]=decodeURIComponent(kv.slice(i+1)); }catch(e){} } });
+  try{ history.replaceState(null,'',window.location.pathname+window.location.search); }catch(e){}
+  if(!o.lti_th){ return null; }
+  return { th:o.lti_th, course:o.lti_course||null, view:(IM_LTI_VIEWS.indexOf(o.lti_view)>=0 ? o.lti_view : 'home') };
+}
+function imLtiHandoff(L){
+  // Drop any session left on this device (it may be someone else's), then sign in as the LMS user.
+  sb.auth.signOut({ scope:'local' }).then(function(){ return null; }, function(){ return null; }).then(function(){
+    return sb.auth.verifyOtp({ token_hash:L.th, type:'magiclink' });
+  }).then(function(r){
+    if(r && r.error){ return sb.auth.verifyOtp({ token_hash:L.th, type:'email' }); }
+    return r;
+  }).then(function(r){
+    var user = (r && r.data) ? (r.data.user || (r.data.session ? r.data.session.user : null)) : null;
+    if(!user){ alert('Your sign-in link from the LMS has expired. Go back to your course and click the MacroNations link again.'); return; }
+    if(L.course){
+      State.teachCourseId = L.course;
+      try{ localStorage.setItem('im_stuCourse_'+user.id, L.course); }catch(e){}
+    }
+    onSignedIn(user);
+    imLtiOpenView(L.view, 0);
+  }, function(){ alert('Could not sign you in from the LMS. Go back to your course and try the link again.'); });
+}
+function imLtiOpenView(view, tries){
+  if(!view || view==='home'){ return; }
+  var app=$('appScreen'); var nav=document.querySelector('.nav-item[data-view="'+view+'"]');
+  if(app && !app.classList.contains('hidden') && nav && nav.offsetParent!==null){ nav.click(); return; }
+  if(tries<50){ setTimeout(function(){ imLtiOpenView(view, tries+1); }, 300); }
+}
+function imLtiApi(payload, cb){
+  sb.auth.getSession().then(function(res){
+    var tok = (res && res.data && res.data.session) ? res.data.session.access_token : null;
+    if(!tok){ cb('not signed in'); return; }
+    var x=new XMLHttpRequest(); x.open('POST', IM_LTI_FN, true);
+    x.setRequestHeader('Content-Type','application/json'); x.setRequestHeader('apikey', SUPABASE_ANON_KEY);
+    x.setRequestHeader('Authorization','Bearer '+tok);
+    x.onreadystatechange=function(){
+      if(x.readyState!==4){ return; }
+      var d=null; try{ d=JSON.parse(x.responseText); }catch(e){ d=null; }
+      if(!d){ cb('no response ('+x.status+')'); return; }
+      if(!d.ok){ cb(d.error||'request failed'); return; }
+      cb(null,d);
+    };
+    x.send(JSON.stringify(payload));
+  });
+}
+// Gradebook: a "Send grades to LMS" button, shown only for courses connected to an LMS.
+function imLtiGradebookSlot(c, computed){
+  if(!c || !c.id || !$('ltiGbSlot')){ return; }
+  imLtiApi({ action:'status', course_id:c.id }, function(err, d){
+    var slot=$('ltiGbSlot');
+    if(err || !d || !d.linked || !slot){ return; }
+    if(!d.grades){ slot.innerHTML='<span class="tag dim" title="Grades can be sent once MacroNations has been launched from a graded LMS link.">LMS connected</span> '; return; }
+    var tip = d.last ? (' title="Last sent '+esc(new Date(d.last.created_at).toLocaleString())+': '+esc(d.last.sent)+' grade(s)"') : '';
+    slot.innerHTML='<button class="btn btn-ghost btn-sm" id="ltiSendBtn"'+tip+'>Send grades to LMS</button> ';
+    $('ltiSendBtn').addEventListener('click', function(){
+      var scores=[];
+      (computed||[]).forEach(function(g){ if(g && g.sid && g.letterBasis!==null && g.letterBasis!==undefined){ scores.push({ student_id:g.sid, score:g.letterBasis }); } });
+      if(!scores.length){ alert('There are no grades to send yet.'); return; }
+      if(!window.confirm('Send each student’s “To date” grade (the one the letter uses, including any override) to the LMS gradebook as a percentage?\n\n'+scores.length+' student(s). Anyone who has never opened MacroNations from the LMS is skipped.')){ return; }
+      var b=$('ltiSendBtn'); b.disabled=true; b.textContent='Sending…';
+      imLtiApi({ action:'send_grades', course_id:c.id, scores:scores }, function(e2, r){
+        b.disabled=false; b.textContent='Send grades to LMS';
+        if(e2){ alert('Could not send grades: '+e2); return; }
+        alert('Sent '+r.sent+' grade(s) to the LMS.'+(r.skipped?(' Skipped '+r.skipped+' (never launched from the LMS).'):'')+(r.failed?('\nFailed: '+r.failed+'. '+(r.errors||[]).join(' | ')):''));
+      });
+    });
+  });
+}
+
+var IM_LTI = imLtiParse();
+if(IM_LTI){ imLtiHandoff(IM_LTI); }
+else {
 sb.auth.getSession().then(function(res){
   if(res.data && res.data.session && res.data.session.user){ onSignedIn(res.data.session.user); }
 });
+}
 
 // When the user returns from a password-reset email, Supabase fires
 // PASSWORD_RECOVERY. Prompt for a new password and update it.
