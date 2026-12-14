@@ -421,6 +421,12 @@ async function callerFor(req: Request): Promise<string> {
   if (u.error || !u.data.user) throw new LtiError("Your session has expired; sign in again.");
   return u.data.user.id;
 }
+async function requireAdmin(req: Request): Promise<string> {
+  const uid = await callerFor(req);
+  const p = await one(db.from("im_person").select("role").eq("user_id", uid).maybeSingle());
+  if (!p || p.role !== "admin") throw new LtiError("Administrator access required.");
+  return uid;
+}
 async function canManage(uid: string, courseId: string): Promise<boolean> {
   const c = await one(db.from("im_course").select("owner_id").eq("id", courseId).maybeSingle());
   if (!c) return false;
@@ -561,6 +567,78 @@ async function handleApi(req: Request): Promise<Response> {
       if (!(await canManage(uid, courseId))) throw new LtiError("You can't send grades for this course.");
       const scores = Array.isArray(body.scores) ? body.scores : [];
       return json(await sendGrades(uid, courseId, scores));
+    }
+    if (action.indexOf("admin_") === 0) {
+      await requireAdmin(req);
+      if (action === "admin_list") {
+        const [pl, dp, cx, sy, cs] = await Promise.all([
+          db.from("im_lti_platform").select("id,name,issuer,client_id,auth_login_url,auth_token_url,jwks_url,jwks_json,default_course_id,trust_email,grant_staff,enroll_status,auto_register_deployments,is_active,created_at").order("created_at"),
+          db.from("im_lti_deployment").select("*").order("created_at"),
+          db.from("im_lti_context").select("platform_id,deployment_id,context_id,context_title,course_id,linked_by,created_at").order("created_at", { ascending: false }),
+          db.from("im_lti_grade_sync").select("course_id,sent_by,sent,skipped,failed,created_at").order("created_at", { ascending: false }).limit(20),
+          db.from("im_course").select("id,title,term,owner_id,is_active").order("created_at", { ascending: false }),
+        ]);
+        for (const r of [pl, dp, cx, sy, cs]) if (r.error) throw new Error(r.error.message);
+        const users = await db.from("im_lti_user").select("platform_id", { count: "exact", head: false });
+        const userCount: Record<string, number> = {};
+        for (const u of (users.data || []) as Row[]) userCount[u.platform_id] = (userCount[u.platform_id] || 0) + 1;
+        const platforms = ((pl.data || []) as Row[]).map((p) => ({ ...p, has_static_keys: !!p.jwks_json, jwks_json: undefined, users: userCount[p.id] || 0 }));
+        return json({
+          ok: true,
+          tool: { login: FN_BASE + "/login", launch: FN_BASE + "/launch", redirect: FN_BASE + "/launch", jwks: FN_BASE + "/jwks", deep_link: FN_BASE + "/launch" },
+          platforms, deployments: dp.data || [], contexts: cx.data || [], syncs: sy.data || [], courses: cs.data || [],
+        });
+      }
+      if (action === "admin_save_platform") {
+        const b = body.platform || {};
+        const https = (v: unknown, required: boolean) => {
+          const t = String(v || "").trim();
+          if (!t) { if (required) throw new LtiError("Missing a required URL."); return null; }
+          if (!/^https:\/\//i.test(t)) throw new LtiError("URLs must start with https://  (" + t + ")");
+          return t;
+        };
+        const row: Row = {
+          name: String(b.name || "").trim(),
+          issuer: String(b.issuer || "").trim(),
+          client_id: String(b.client_id || "").trim(),
+          auth_login_url: https(b.auth_login_url, true),
+          auth_token_url: https(b.auth_token_url, false),
+          jwks_url: https(b.jwks_url, false),
+          default_course_id: b.default_course_id ? String(b.default_course_id) : null,
+          trust_email: !!b.trust_email,
+          grant_staff: b.grant_staff !== false,
+          enroll_status: b.enroll_status === "pending" ? "pending" : "active",
+          auto_register_deployments: !!b.auto_register_deployments,
+          is_active: b.is_active !== false,
+        };
+        if (!row.name || !row.issuer || !row.client_id) throw new LtiError("Name, issuer and client ID are required.");
+        if (!row.jwks_url) throw new LtiError("The LMS keys (JWKS) URL is required.");
+        const q = b.id ? db.from("im_lti_platform").update(row).eq("id", String(b.id)).select("id").maybeSingle()
+                       : db.from("im_lti_platform").insert(row).select("id").maybeSingle();
+        const r = await q;
+        if (r.error) throw new LtiError(/duplicate/i.test(r.error.message) ? "A registration with this issuer and client ID already exists." : r.error.message);
+        remoteSets.clear();
+        return json({ ok: true, id: r.data ? (r.data as Row).id : b.id });
+      }
+      if (action === "admin_save_deployment") {
+        const b = body.deployment || {};
+        const pid = String(b.platform_id || ""), did = String(b.deployment_id || "").trim();
+        if (!pid || !did) throw new LtiError("Choose a registration and enter the deployment ID.");
+        const te = b.trust_email === true || b.trust_email === false ? b.trust_email : null;
+        const r = await db.from("im_lti_deployment").upsert({
+          platform_id: pid, deployment_id: did, label: String(b.label || "").trim() || null,
+          default_course_id: b.default_course_id ? String(b.default_course_id) : null,
+          trust_email: te, is_active: b.is_active !== false,
+        }, { onConflict: "platform_id,deployment_id" });
+        if (r.error) throw new LtiError(r.error.message);
+        return json({ ok: true });
+      }
+      if (action === "admin_unlink_context") {
+        const r = await db.from("im_lti_context").delete()
+          .eq("platform_id", String(body.platform_id || "")).eq("deployment_id", String(body.deployment_id || "")).eq("context_id", String(body.context_id || ""));
+        if (r.error) throw new LtiError(r.error.message);
+        return json({ ok: true });
+      }
     }
     return json({ ok: false, error: "unknown action" }, 400);
   } catch (e) {

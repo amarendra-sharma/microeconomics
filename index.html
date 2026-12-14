@@ -416,6 +416,7 @@
       <div class="nav-group-label">Administer</div>
       <div class="nav-item" data-view="platform"><span class="ico">&#9881;</span> Platform &amp; Pricing</div>
       <div class="nav-item" data-view="people"><span class="ico">&#128081;</span> Instructors</div>
+      <div class="nav-item" data-view="lti"><span class="ico">&#128279;</span> LMS Connections</div>
       <div class="nav-item" data-view="subscriptions"><span class="ico">&#128179;</span> Subscriptions</div>
       <div class="nav-item" data-view="diagnostics"><span class="ico">&#128274;</span> Diagnostics</div>
     </div>
@@ -575,7 +576,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-lti2';
+var SA_BUILD = 'intro-micro-portal-2026-12-lti3';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -1325,7 +1326,8 @@ var VIEW_META = {
   attendance:["Attendance","Take attendance in class: anti-proxy rotating QR + code, with an optional pop quiz.",true],
   subscriptions:['Subscriptions','Manage paid access for this course.',true],
   platform:['Platform & Pricing','Global price, Stripe link, and author bio.',false],
-  people:['Instructors','Grant or revoke instructor access.',false]
+  people:['Instructors','Grant or revoke instructor access.',false],
+  lti:['LMS Connections','Schools\u2019 LMS registrations (LTI 1.3), installs, linked courses and grade sends.',false]
 };
 var currentView='home';
 Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function(it){
@@ -1337,7 +1339,7 @@ Array.prototype.forEach.call(document.querySelectorAll('.nav-item'), function(it
 });
 function isStudentView(v){ for(var i=0;i<STUDENT_VIEWS.length;i++){ if(STUDENT_VIEWS[i]===v){ return true; } } return false; }
 var INSTRUCTOR_VIEWS = ['dashboard','courses','roster','materials','announce','gradebook','analytics','exams','attendance','assignments','grading'];
-var ADMIN_VIEWS = ['platform','people','subscriptions','diagnostics'];
+var ADMIN_VIEWS = ['platform','people','subscriptions','diagnostics','lti'];
 function viewAllowed(view){
   // A guest (no account) may only browse the free preview: home, chapters, arenas.
   if(State.guest){ return (view==='home' || view==='chapters' || view==='arenas'); }
@@ -1426,6 +1428,7 @@ function rerenderCurrentView(){
   else if(currentView==='subscriptions'){ renderSubscriptions(host); }
   else if(currentView==='platform'){ renderPlatform(host); }
   else if(currentView==='people'){ renderPeople(host); }
+  else if(currentView==='lti'){ renderLti(host); }
 }
 function needCourse(host){
   if(!State.teachCourseId){ host.innerHTML='<div class="card empty">Create a course first (Courses tab).</div>'; return false; }
@@ -12189,6 +12192,164 @@ function imLtiGradebookSlot(c, computed){
       });
     }
     idle('');
+  });
+}
+
+/* ====================================================================
+   LMS CONNECTIONS (admin) — LTI 1.3 registrations, installs, linked courses.
+   Everything goes through the im-lti edge function, which re-checks admin.
+   ==================================================================== */
+var LTI_ADMIN = null;
+function renderLti(host){
+  if(State.role!=='admin'){ host.innerHTML='<div class="card empty">Administrator access required.</div>'; return; }
+  host.innerHTML=loadingCard();
+  imLtiApi({ action:'admin_list' }, function(err, d){
+    if(err){ host.innerHTML='<div class="card empty">Could not load LMS connections: '+esc(err)+'</div>'; return; }
+    LTI_ADMIN=d; ltiDraw(host);
+  });
+}
+function ltiCourseName(id){
+  if(!id || !LTI_ADMIN){ return ''; }
+  for(var i=0;i<LTI_ADMIN.courses.length;i++){ var c=LTI_ADMIN.courses[i]; if(c.id===id){ return c.title+(c.term?(' ('+c.term+')'):''); } }
+  return id;
+}
+function ltiCourseOptions(sel, blankLabel){
+  var h='<option value="">'+esc(blankLabel)+'</option>';
+  (LTI_ADMIN.courses||[]).forEach(function(c){ h+='<option value="'+esc(c.id)+'"'+(c.id===sel?' selected':'')+'>'+esc(c.title+(c.term?(' ('+c.term+')'):''))+(c.is_active?'':' [inactive]')+'</option>'; });
+  return h;
+}
+function ltiPlatform(id){ var r=null; (LTI_ADMIN.platforms||[]).forEach(function(p){ if(p.id===id){ r=p; } }); return r; }
+function ltiTag(on, yes, no){ return on ? '<span class="tag green">'+yes+'</span>' : '<span class="tag dim">'+no+'</span>'; }
+function ltiDraw(host){
+  var d=LTI_ADMIN;
+  var urls=[['Login (OIDC initiation) URL', d.tool.login],['Redirect / launch URL', d.tool.launch],['Deep linking URL', d.tool.deep_link],['Tool public keys (JWKS) URL', d.tool.jwks]];
+  var h='<div class="card" style="margin-bottom:16px;"><h3>Give these to the school’s LMS administrator</h3>'+
+    '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">They register MacroNations as an LTI 1.3 tool with these four addresses, then send back their issuer, client ID, the three LMS URLs and their deployment ID. Ask them to open links in a new window and to share name and email with the tool.</div>'+
+    '<table class="tbl"><tbody>';
+  urls.forEach(function(u, i){
+    h+='<tr><th scope="row" style="white-space:nowrap;">'+esc(u[0])+'</th><td><code style="font-size:12px;word-break:break-all;" id="ltiUrl'+i+'">'+esc(u[1])+'</code></td><td><button class="btn btn-ghost btn-sm" data-lticopy="'+i+'">Copy</button></td></tr>';
+  });
+  h+='</tbody></table></div>';
+
+  h+='<div class="card" style="margin-bottom:16px;"><div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;"><h3 style="margin:0;">LMS registrations</h3><button class="btn btn-primary btn-sm" id="ltiAddPlat">Add registration</button></div>'+
+    '<div id="ltiMsg" class="msg" role="status"></div><div id="ltiForm"></div>';
+  if(!d.platforms.length){ h+='<div class="empty" style="padding:12px 0;">No LMS registrations yet.</div>'; }
+  d.platforms.forEach(function(p){
+    var deps=(d.deployments||[]).filter(function(x){ return x.platform_id===p.id; });
+    h+='<div style="border:1px solid var(--border);border-radius:12px;padding:14px;margin-top:14px;">'+
+      '<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;align-items:flex-start;"><div>'+
+        '<div style="font-weight:600;color:var(--text-bright);">'+esc(p.name)+' '+ltiTag(p.is_active,'active','off')+'</div>'+
+        '<div style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">Issuer <code>'+esc(p.issuer)+'</code> &middot; Client ID <code>'+esc(p.client_id)+'</code> &middot; '+p.users+' LMS user(s)</div>'+
+        '<div style="font-size:12.5px;color:var(--text-muted);margin-top:4px;">Email matching: '+ltiTag(p.trust_email,'on','off')+' &middot; LMS instructors become TAs: '+ltiTag(p.grant_staff,'yes','no')+' &middot; New students: '+esc(p.enroll_status)+' &middot; Unknown installs: '+(p.auto_register_deployments?'<span class="tag violet">auto-added</span>':'<span class="tag dim">refused</span>')+(p.default_course_id?(' &middot; Default course: '+esc(ltiCourseName(p.default_course_id))):'')+'</div>'+
+      '</div><div class="inline-actions"><button class="btn btn-ghost btn-sm" data-ltieditp="'+esc(p.id)+'">Edit</button><button class="btn btn-ghost btn-sm" data-ltiaddd="'+esc(p.id)+'">Add install</button><button class="btn btn-ghost btn-sm" data-ltitogglep="'+esc(p.id)+'">'+(p.is_active?'Turn off':'Turn on')+'</button></div></div>';
+    h+='<table class="tbl" style="margin-top:10px;"><caption class="sr-only">Installs for '+esc(p.name)+'</caption><thead><tr><th scope="col">Install</th><th scope="col">Deployment ID</th><th scope="col">Default course</th><th scope="col">Email matching</th><th scope="col">Status</th><th scope="col"></th></tr></thead><tbody>';
+    if(!deps.length){ h+='<tr><td colspan="6" style="color:var(--text-muted);">No installs yet &mdash; launches will be refused until one is added.</td></tr>'; }
+    deps.forEach(function(x){
+      var te = (x.trust_email===true) ? '<span class="tag green">on</span>' : (x.trust_email===false ? '<span class="tag dim">off</span>' : '<span class="tag dim">as registration</span>');
+      h+='<tr><td>'+esc(x.label||'—')+'</td><td><code>'+esc(x.deployment_id)+'</code></td><td>'+(x.default_course_id?esc(ltiCourseName(x.default_course_id)):'<span style="color:var(--text-muted);">instructor chooses</span>')+'</td><td>'+te+'</td><td>'+ltiTag(x.is_active,'active','off')+'</td>'+
+        '<td><button class="btn btn-ghost btn-sm" data-ltieditd="'+esc(p.id)+'|'+esc(x.deployment_id)+'">Edit</button> <button class="btn btn-ghost btn-sm" data-ltitoggled="'+esc(p.id)+'|'+esc(x.deployment_id)+'">'+(x.is_active?'Turn off':'Turn on')+'</button></td></tr>';
+    });
+    h+='</tbody></table></div>';
+  });
+  h+='</div>';
+
+  h+='<div class="card" style="margin-bottom:16px;"><h3>Linked courses</h3><div id="ltiCtxMsg" class="msg" role="status"></div><table class="tbl"><caption class="sr-only">LMS courses linked to MacroNations courses</caption><thead><tr><th scope="col">LMS course</th><th scope="col">MacroNations course</th><th scope="col">Registration / install</th><th scope="col">Linked</th><th scope="col"></th></tr></thead><tbody>';
+  if(!d.contexts.length){ h+='<tr><td colspan="5" style="color:var(--text-muted);">No LMS courses linked yet.</td></tr>'; }
+  d.contexts.forEach(function(c, i){
+    var p=ltiPlatform(c.platform_id);
+    h+='<tr><td>'+esc(c.context_title||c.context_id)+'</td><td>'+esc(ltiCourseName(c.course_id))+'</td><td style="font-size:12.5px;">'+esc(p?p.name:'?')+'<br><code>'+esc(c.deployment_id)+'</code></td><td style="font-size:12.5px;">'+esc(new Date(c.created_at).toLocaleDateString())+(c.linked_by==='default'?' (default)':'')+'</td>'+
+      '<td id="ltiCtxAct'+i+'"><button class="btn btn-ghost btn-sm" data-ltiunlink="'+i+'">Unlink</button></td></tr>';
+  });
+  h+='</tbody></table></div>';
+
+  h+='<div class="card"><h3>Recent grade sends</h3><table class="tbl"><caption class="sr-only">Recent grade sends to LMS gradebooks</caption><thead><tr><th scope="col">When</th><th scope="col">Course</th><th scope="col">Sent</th><th scope="col">Skipped</th><th scope="col">Failed</th></tr></thead><tbody>';
+  if(!d.syncs.length){ h+='<tr><td colspan="5" style="color:var(--text-muted);">None yet.</td></tr>'; }
+  d.syncs.forEach(function(s){ h+='<tr><td>'+esc(new Date(s.created_at).toLocaleString())+'</td><td>'+esc(ltiCourseName(s.course_id))+'</td><td>'+esc(s.sent)+'</td><td>'+esc(s.skipped)+'</td><td>'+(s.failed?'<span style="color:#d9534f;">'+esc(s.failed)+'</span>':'0')+'</td></tr>'; });
+  h+='</tbody></table></div>';
+  host.innerHTML=h;
+
+  Array.prototype.forEach.call(host.querySelectorAll('[data-lticopy]'), function(b){ b.addEventListener('click', function(){
+    var t=$('ltiUrl'+b.getAttribute('data-lticopy')).textContent;
+    var done=function(){ b.textContent='Copied'; setTimeout(function(){ b.textContent='Copy'; }, 1500); };
+    if(navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(t).then(done, function(){ b.textContent='Select & copy'; }); } else { b.textContent='Select & copy'; }
+  }); });
+  $('ltiAddPlat').addEventListener('click', function(){ ltiPlatformForm(null); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-ltieditp]'), function(b){ b.addEventListener('click', function(){ ltiPlatformForm(ltiPlatform(b.getAttribute('data-ltieditp'))); }); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-ltiaddd]'), function(b){ b.addEventListener('click', function(){ ltiDeploymentForm(b.getAttribute('data-ltiaddd'), null); }); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-ltieditd]'), function(b){ b.addEventListener('click', function(){
+    var k=b.getAttribute('data-ltieditd').split('|'); var x=null;
+    d.deployments.forEach(function(r){ if(r.platform_id===k[0] && r.deployment_id===k.slice(1).join('|')){ x=r; } });
+    ltiDeploymentForm(k[0], x);
+  }); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-ltitogglep]'), function(b){ b.addEventListener('click', function(){
+    var p=ltiPlatform(b.getAttribute('data-ltitogglep')); var c={}; for(var k in p){ c[k]=p[k]; } c.is_active=!p.is_active;
+    ltiSave({ action:'admin_save_platform', platform:c }, (c.is_active?'Turned on ':'Turned off ')+p.name+'.');
+  }); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-ltitoggled]'), function(b){ b.addEventListener('click', function(){
+    var k=b.getAttribute('data-ltitoggled').split('|'); var x=null;
+    d.deployments.forEach(function(r){ if(r.platform_id===k[0] && r.deployment_id===k.slice(1).join('|')){ x=r; } });
+    var c={}; for(var q in x){ c[q]=x[q]; } c.is_active=!x.is_active;
+    ltiSave({ action:'admin_save_deployment', deployment:c }, (c.is_active?'Turned on ':'Turned off ')+'install '+(x.label||x.deployment_id)+'.');
+  }); });
+  Array.prototype.forEach.call(host.querySelectorAll('[data-ltiunlink]'), function(b){ b.addEventListener('click', function(){
+    var i=b.getAttribute('data-ltiunlink'); var c=d.contexts[Number(i)]; var cell=$('ltiCtxAct'+i);
+    cell.innerHTML='<span style="font-size:12px;">Unlink? Students keep their accounts and work.</span> <button class="btn btn-danger btn-sm" id="ltiUnYes'+i+'">Unlink</button> <button class="btn btn-ghost btn-sm" id="ltiUnNo'+i+'">Cancel</button>';
+    $('ltiUnNo'+i).addEventListener('click', function(){ ltiDraw($('viewHost')); });
+    $('ltiUnYes'+i).addEventListener('click', function(){ ltiSave({ action:'admin_unlink_context', platform_id:c.platform_id, deployment_id:c.deployment_id, context_id:c.context_id }, 'Unlinked '+(c.context_title||c.context_id)+'.'); });
+  }); });
+}
+function ltiSave(payload, okMsg){
+  imLtiApi(payload, function(err){
+    if(err){ var m=$('ltiMsg'); if(m){ m.textContent=err; m.className='msg err'; } else { alert(err); } return; }
+    imLtiApi({ action:'admin_list' }, function(e2, d){
+      if(e2){ return; } LTI_ADMIN=d; ltiDraw($('viewHost'));
+      var m=$('ltiMsg'); if(m){ m.textContent=okMsg; m.className='msg ok'; }
+    });
+  });
+}
+function ltiField(id, label, val, ph, help){
+  return '<div class="field"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="text" value="'+esc(val||'')+'" placeholder="'+esc(ph||'')+'">'+(help?'<div style="font-size:12px;color:var(--text-muted);margin-top:5px;">'+help+'</div>':'')+'</div>';
+}
+function ltiPlatformForm(p){
+  p = p || { name:'', issuer:'', client_id:'', auth_login_url:'', auth_token_url:'', jwks_url:'', default_course_id:null, trust_email:false, grant_staff:true, enroll_status:'active', auto_register_deployments:false, is_active:true };
+  var h='<div class="card" style="margin-top:14px;border-color:var(--violet);"><h3>'+(p.id?'Edit registration':'Add LMS registration')+'</h3>'+
+    ltiField('ltiPName','Name', p.name, 'Binghamton University Brightspace')+
+    ltiField('ltiPIss','Issuer (iss)', p.issuer, 'https://...')+
+    ltiField('ltiPCid','Client ID', p.client_id, '')+
+    ltiField('ltiPAuth','LMS authentication (OIDC auth) URL', p.auth_login_url, 'https://...')+
+    ltiField('ltiPTok','LMS access-token URL', p.auth_token_url, 'https://...', 'Needed for sending grades.')+
+    ltiField('ltiPJwks','LMS public keys (JWKS) URL', p.jwks_url, 'https://...')+
+    '<div class="field"><label for="ltiPCourse">Default course (optional)</label><select id="ltiPCourse">'+ltiCourseOptions(p.default_course_id,'None: instructor chooses')+'</select></div>'+
+    '<div class="field"><label for="ltiPEnroll">New students are</label><select id="ltiPEnroll"><option value="active"'+(p.enroll_status==='active'?' selected':'')+'>Active (institution pays)</option><option value="pending"'+(p.enroll_status==='pending'?' selected':'')+'>Pending (must pay or be waived)</option></select></div>'+
+    '<label style="display:flex;gap:8px;margin:8px 0;"><input type="checkbox" id="ltiPTrust"'+(p.trust_email?' checked':'')+'> Match existing MacroNations accounts by LMS email (only for a school’s own LMS)</label>'+
+    '<label style="display:flex;gap:8px;margin:8px 0;"><input type="checkbox" id="ltiPStaff"'+(p.grant_staff?' checked':'')+'> LMS instructors and TAs become teaching assistants on the linked course</label>'+
+    '<label style="display:flex;gap:8px;margin:8px 0;"><input type="checkbox" id="ltiPAuto"'+(p.auto_register_deployments?' checked':'')+'> Accept unknown installs automatically (leave off)</label>'+
+    '<div class="inline-actions" style="margin-top:12px;"><button class="btn btn-primary" id="ltiPSave">Save</button><button class="btn btn-ghost" id="ltiPCancel">Cancel</button></div></div>';
+  $('ltiForm').innerHTML=h;
+  $('ltiPCancel').addEventListener('click', function(){ $('ltiForm').innerHTML=''; });
+  $('ltiPSave').addEventListener('click', function(){
+    ltiSave({ action:'admin_save_platform', platform:{ id:p.id||null, name:$('ltiPName').value, issuer:$('ltiPIss').value, client_id:$('ltiPCid').value,
+      auth_login_url:$('ltiPAuth').value, auth_token_url:$('ltiPTok').value, jwks_url:$('ltiPJwks').value, default_course_id:$('ltiPCourse').value||null,
+      enroll_status:$('ltiPEnroll').value, trust_email:$('ltiPTrust').checked, grant_staff:$('ltiPStaff').checked, auto_register_deployments:$('ltiPAuto').checked, is_active:p.is_active!==false } }, 'Saved '+($('ltiPName').value||'registration')+'.');
+  });
+  $('ltiPName').focus();
+}
+function ltiDeploymentForm(pid, x){
+  var p=ltiPlatform(pid);
+  x = x || { deployment_id:'', label:'', default_course_id:null, trust_email:null, is_active:true };
+  var te = x.trust_email===true ? 'on' : (x.trust_email===false ? 'off' : 'inherit');
+  var h='<div class="card" style="margin-top:14px;border-color:var(--violet);"><h3>'+(x.deployment_id?'Edit install':'Add install')+' &mdash; '+esc(p?p.name:'')+'</h3>'+
+    ltiField('ltiDLabel','Label', x.label, 'Binghamton University')+
+    (x.deployment_id ? '<div class="field"><label>Deployment ID</label><code>'+esc(x.deployment_id)+'</code></div>' : ltiField('ltiDId','Deployment ID', '', 'from the school’s LMS'))+
+    '<div class="field"><label for="ltiDCourse">Default course</label><select id="ltiDCourse">'+ltiCourseOptions(x.default_course_id,'Same as registration / instructor chooses')+'</select></div>'+
+    '<div class="field"><label for="ltiDTrust">Match existing accounts by email</label><select id="ltiDTrust"><option value="inherit"'+(te==='inherit'?' selected':'')+'>Same as registration ('+(p&&p.trust_email?'on':'off')+')</option><option value="on"'+(te==='on'?' selected':'')+'>On</option><option value="off"'+(te==='off'?' selected':'')+'>Off</option></select></div>'+
+    '<div class="inline-actions" style="margin-top:12px;"><button class="btn btn-primary" id="ltiDSave">Save</button><button class="btn btn-ghost" id="ltiDCancel">Cancel</button></div></div>';
+  $('ltiForm').innerHTML=h;
+  $('ltiDCancel').addEventListener('click', function(){ $('ltiForm').innerHTML=''; });
+  $('ltiDSave').addEventListener('click', function(){
+    var t=$('ltiDTrust').value;
+    ltiSave({ action:'admin_save_deployment', deployment:{ platform_id:pid, deployment_id:(x.deployment_id || $('ltiDId').value), label:$('ltiDLabel').value,
+      default_course_id:$('ltiDCourse').value||null, trust_email:(t==='on'?true:(t==='off'?false:null)), is_active:x.is_active!==false } }, 'Saved install.');
   });
 }
 
