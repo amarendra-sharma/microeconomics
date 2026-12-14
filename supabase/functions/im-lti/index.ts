@@ -158,7 +158,7 @@ async function handleLogin(req: Request): Promise<Response> {
 // ---------------------------------------------------------------- identity
 function hasRole(roles: string[], re: RegExp) { return roles.some((r) => re.test(r)); }
 
-async function resolveUser(platform: Row, sub: string, email: string | null, name: string | null): Promise<{ uid: string; email: string }> {
+async function resolveUser(platform: Row, trustEmail: boolean, sub: string, email: string | null, name: string | null): Promise<{ uid: string; email: string }> {
   const linked = await one(db.from("im_lti_user").select("user_id,email").eq("platform_id", platform.id).eq("lti_sub", sub).maybeSingle());
   let uid: string | null = linked ? linked.user_id : null;
   let acctEmail: string | null = linked ? linked.email : null;
@@ -166,7 +166,7 @@ async function resolveUser(platform: Row, sub: string, email: string | null, nam
   if (!uid) {
     // Only a school's own LMS (trust_email) may claim an existing account by email.
     // Anything else gets its own account keyed to (platform, sub).
-    const useReal = platform.trust_email && email;
+    const useReal = trustEmail && email;
     acctEmail = useReal ? String(email).toLowerCase() : "lti-" + (await sha256hex(platform.id + "|" + sub)).slice(0, 20) + "@lti.macronations.com";
     const found = await db.rpc("im_lti_find_auth_user", { p_email: acctEmail });
     if (found.error) throw new Error(found.error.message);
@@ -295,9 +295,18 @@ async function handleLaunch(req: Request): Promise<Response> {
   if (payload[C + "version"] !== "1.3.0") return messagePage("Only LTI 1.3 launches are supported.");
   const dep = payload[C + "deployment_id"] ? String(payload[C + "deployment_id"]) : "";
   if (!dep) return messagePage("The launch has no deployment id.");
-  const deps: string[] = platform.deployment_ids || [];
-  if (deps.length && deps.indexOf(dep) < 0) return messagePage("This LMS deployment is not registered with MacroNations.");
-  if (!deps.length) await db.from("im_lti_platform").update({ deployment_ids: [dep] }).eq("id", platform.id); // first deployment seen is registered
+  // Every install (deployment) must be listed in im_lti_deployment, unless this registration allows auto-registration.
+  let depRow = await one(db.from("im_lti_deployment").select("*").eq("platform_id", platform.id).eq("deployment_id", dep).maybeSingle());
+  if (depRow && !depRow.is_active) return messagePage("This LMS installation of MacroNations has been turned off. Ask your LMS administrator to contact MacroNations.");
+  if (!depRow) {
+    if (!platform.auto_register_deployments) {
+      return messagePage("This LMS installation of MacroNations isn't registered yet. Ask your LMS administrator to send MacroNations this deployment ID: " + dep);
+    }
+    await db.from("im_lti_deployment").upsert({ platform_id: platform.id, deployment_id: dep, label: "auto-registered" }, { onConflict: "platform_id,deployment_id", ignoreDuplicates: true });
+    depRow = { deployment_id: dep, default_course_id: null, trust_email: null };
+  }
+  const defaultCourse: string | null = depRow.default_course_id || platform.default_course_id || null;
+  const trustEmail: boolean = depRow.trust_email === null || depRow.trust_email === undefined ? !!platform.trust_email : !!depRow.trust_email;
   const sub = payload.sub ? String(payload.sub) : "";
   if (!sub) return messagePage("Anonymous launches are not supported; MacroNations needs to know who you are.");
 
@@ -311,13 +320,13 @@ async function handleLaunch(req: Request): Promise<Response> {
   const msgType = payload[C + "message_type"];
 
   try {
-    const who = await resolveUser(platform, sub, email, name);
+    const who = await resolveUser(platform, trustEmail, sub, email, name);
 
     // Which MacroNations course is this LMS course?
-    let link = await one(db.from("im_lti_context").select("course_id").eq("platform_id", platform.id).eq("context_id", String(ctx.id)).maybeSingle());
-    if (!link && platform.default_course_id) {
-      await db.from("im_lti_context").upsert({ platform_id: platform.id, context_id: String(ctx.id), deployment_id: dep, course_id: platform.default_course_id, context_title: ctx.title || ctx.label || null, linked_by: "default" }, { onConflict: "platform_id,context_id", ignoreDuplicates: true });
-      link = { course_id: platform.default_course_id };
+    let link = await one(db.from("im_lti_context").select("course_id").eq("platform_id", platform.id).eq("deployment_id", dep).eq("context_id", String(ctx.id)).maybeSingle());
+    if (!link && defaultCourse) {
+      await db.from("im_lti_context").upsert({ platform_id: platform.id, context_id: String(ctx.id), deployment_id: dep, course_id: defaultCourse, context_title: ctx.title || ctx.label || null, linked_by: "default" }, { onConflict: "platform_id,deployment_id,context_id", ignoreDuplicates: true });
+      link = { course_id: defaultCourse };
     }
 
     if (msgType === "LtiDeepLinkingRequest") {
@@ -334,7 +343,7 @@ async function handleLaunch(req: Request): Promise<Response> {
     if (msgType !== "LtiResourceLinkRequest") return messagePage("Unsupported LTI message type: " + msgType);
 
     if (!link) {
-      if (staff && platform.trust_email) {
+      if (staff && trustEmail) {
         const id = randomToken();
         await db.from("im_lti_ticket").insert({ id, kind: "link", platform_id: platform.id, user_id: who.uid, payload: { context_id: String(ctx.id), context_title: ctx.title || ctx.label || null, deployment_id: dep, launch: payload, target: st.target_link_uri } });
         return redirect(PORTAL + "/lti.html#link=" + id);
@@ -527,7 +536,9 @@ async function handleApi(req: Request): Promise<Response> {
       if (!c || String(c.owner_id) !== String(t.user_id)) throw new LtiError("You can only connect a course you own.");
       const platform = await one(db.from("im_lti_platform").select("*").eq("id", t.platform_id).maybeSingle());
       if (!platform) throw new LtiError("Registration not found.");
-      await db.from("im_lti_context").upsert({ platform_id: platform.id, context_id: t.payload.context_id, deployment_id: t.payload.deployment_id, course_id: courseId, context_title: t.payload.context_title, linked_by: t.user_id }, { onConflict: "platform_id,context_id" });
+      const dr = await one(db.from("im_lti_deployment").select("is_active").eq("platform_id", platform.id).eq("deployment_id", t.payload.deployment_id).maybeSingle());
+      if (!dr || !dr.is_active) throw new LtiError("This LMS installation is no longer registered with MacroNations.");
+      await db.from("im_lti_context").upsert({ platform_id: platform.id, context_id: t.payload.context_id, deployment_id: t.payload.deployment_id, course_id: courseId, context_title: t.payload.context_title, linked_by: t.user_id }, { onConflict: "platform_id,deployment_id,context_id" });
       await recordResourceLink(platform, t.payload.launch || {}, courseId);
       const u = await db.auth.admin.getUserById(String(t.user_id));
       const em = u.data && u.data.user ? u.data.user.email : null;
