@@ -576,7 +576,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-join-refresh';
+var SA_BUILD = 'intro-micro-portal-2026-12-ta-announce';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -1121,13 +1121,14 @@ function computeTA(){
   var rows = State.staff || [];
   var isStaff = rows.length > 0;
   State.isTA = isStaff && State.role !== 'professor' && State.role !== 'admin';
-  var vr=false, gr=false, vg=false;
+  var vr=false, gr=false, vg=false, an=false;
   for(var i=0;i<rows.length;i++){
     if(rows[i].can_view_roster){ vr=true; }
     if(rows[i].can_grade){ gr=true; }
     if(rows[i].can_view_grades){ vg=true; }
+    if(rows[i].can_announce){ an=true; }
   }
-  State.staffCaps = { roster:vr, grade:gr, grades:vg };
+  State.staffCaps = { roster:vr, grade:gr, grades:vg, announce:an };
   State.coInstructor = rows.some(function(r){ return r.staff_role==='co_instructor'; });
   return State.isTA;
 }
@@ -1140,6 +1141,7 @@ function taAllowedViews(){
   if(caps.roster){ v.push('roster'); }
   if(caps.grade){ v.push('grading'); v.push('assignments'); v.push('exams'); }
   if(caps.grade || caps.grades){ v.push('gradebook'); }
+  if(caps.announce){ v.push('announce'); }
   return v;
 }
 function taCourseIds(){
@@ -1939,6 +1941,12 @@ function emailStudents(subject, body){
     window.location.href=mailto;
   });
 }
+// Owners and co-instructors can delete any announcement; a TA with the
+// "Post announcements" permission only their own.
+function annCanDelete(a){
+  if(!State.isTA || State.coInstructor){ return true; }
+  return !!(a && State.user && String(a.created_by)===String(State.user.id));
+}
 function loadAnnounceList(){
   sb.from('im_announcement').select('*').eq('course_id',State.teachCourseId).order('created_at',{ascending:false}).then(function(r){
     var rows=r.data?r.data:[];
@@ -1951,7 +1959,7 @@ function loadAnnounceList(){
           '<div style="flex:1;"><div style="font-size:14px;font-weight:600;color:var(--text-bright);">'+esc(a.title)+'</div>'+
           '<div style="font-size:13px;color:var(--text-muted);margin-top:3px;white-space:pre-wrap;">'+esc(a.body)+'</div>'+
           '<div style="font-size:11px;color:var(--text-subtle);margin-top:4px;">'+esc(when)+'</div></div>'+
-          '<button class="btn btn-danger btn-sm" data-delann="'+a.id+'">Delete</button></div></div>';
+          (annCanDelete(a) ? '<button class="btn btn-danger btn-sm" data-delann="'+a.id+'">Delete</button>' : '')+'</div></div>';
     });
     html+='</div>';
     $('annList').innerHTML=html;
@@ -1990,7 +1998,8 @@ var STAFF_CAPS = [
   {k:'can_grade',         label:'Grade written answers'},
   {k:'can_edit_exams',    label:'Build & edit exams'},
   {k:'can_view_integrity',label:'View proctoring logs'},
-  {k:'can_accommodate',   label:'Set accommodations'}
+  {k:'can_accommodate',   label:'Set accommodations'},
+  {k:'can_announce',      label:'Post announcements'}
 ];
 function capBoxes(prefix, vals){
   var out='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:6px 14px;margin:6px 0 2px;">', i, k, on;
@@ -2043,6 +2052,13 @@ function loadStaffList(){
     });
   });
 }
+// "Post announcements" is stored straight on the staff row (the instructor owns
+// it under RLS); the roster service saves the other permissions.
+function saveAnnounceCap(userId, on){
+  if(!userId){ return Promise.resolve(null); }
+  return sb.from('im_course_staff').update({ can_announce: !!on }).eq('course_id', State.teachCourseId).eq('user_id', userId)
+    .then(function(r){ return (r && r.error) ? r.error.message : null; }, function(){ return 'could not reach the server'; });
+}
 function collectCaps(prefix){
   var out={}, i, k, el;
   for(i=0;i<STAFF_CAPS.length;i++){ k=STAFF_CAPS[i].k; el=$(prefix+k); if(el){ out[k]=el.checked; } }
@@ -2058,12 +2074,15 @@ function addStaff(){
   sb.functions.invoke('im-admin-roster',{ body:payload }).then(function(res){
     var d=res.data;
     if(!d || d.error){ e.textContent=(d&&d.error)?d.error:'Could not add that person.'; e.className='msg err'; return; }
-    e.textContent = d.created
+    var msg = d.created
       ? ('Created an account for '+email+'. Temporary password: '+d.temp_password+' \u2014 copy it now; it is not shown again.')
       : ('Added '+email+' to this course.');
-    e.className='msg ok';
+    e.textContent = msg; e.className='msg ok';
     $('stEmail').value=''; $('stName').value='';
-    loadStaffList();
+    saveAnnounceCap(d.user_id, payload.can_announce).then(function(err){
+      if(err){ e.textContent = msg + ' (Could not save \u201cPost announcements\u201d: '+err+')'; e.className='msg err'; }
+      loadStaffList();
+    });
   }, function(){ e.textContent='Could not reach the roster service.'; e.className='msg err'; });
 }
 function setStaffRole(userId, role){
@@ -2098,7 +2117,11 @@ function saveStaffPerms(userId){
       return;
     }
     if(!d || d.error){ e.textContent=(d&&d.error)?d.error:'Could not save permissions.'; e.className='msg err'; return; }
-    e.textContent='Permissions updated.'; e.className='msg ok';
+    e.textContent='Saving\u2026'; e.className='msg';
+    saveAnnounceCap(userId, payload.can_announce).then(function(err){
+      if(err){ e.textContent='Permissions saved except \u201cPost announcements\u201d: '+err; e.className='msg err'; return; }
+      e.textContent='Permissions updated.'; e.className='msg ok';
+    });
   }, function(err){
     e.textContent='Could not reach the roster service: ' + String(err&&err.message?err.message:err);
     e.className='msg err';
