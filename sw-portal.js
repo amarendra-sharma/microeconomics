@@ -16,7 +16,7 @@
    ========================================================================== */
 (function () {
   'use strict';
-  var SW_BUILD = 'sw-portal-3.5';
+  var SW_BUILD = 'sw-portal-3.6';
   // Scan libraries: served next to index.html first (same origin, no CDN or
   // worker cross-origin issues); CDN only as a fallback.
   var LIBS = {
@@ -194,6 +194,7 @@
       S.selfPrint = S.selfPrintReady ? !(r[4].data && r[4].data[0] && r[4].data[0].student_print === false) : false;
       if (r[0].error) { throw new Error(/relation|does not exist|schema cache/i.test(r[0].error.message) ? 'Bubble sheets aren\u2019t installed yet. Run im_77_paper_sheets.sql in the Supabase SQL editor, then reopen.' : r[0].error.message); }
       S.sheets = r[0].data || [];
+      S.cands = null;
       var active = null;
       if (!r[2].error && r[2].data) { active = {}; r[2].data.forEach(function (e) { if (e.status === 'active') { active[String(e.user_id)] = true; } }); }
       var seen = {};
@@ -239,6 +240,13 @@
       '<div style="font-weight:700;margin-bottom:4px;">' + (live.length ? live.length + ' answer sheets issued' + (mode === 'versions' ? ' \u00b7 ' + live[0].items.versions.length + ' booklet versions' : ' \u00b7 one booklet per student') : 'Nothing issued yet') + '</div>' +
       '<div style="font-size:12.5px;color:var(--text-muted);">' + (live.length ? (live.length - spares) + ' named \u00b7 ' + spares + ' spare \u00b7 ' + graded + ' graded' : 'Pick where the questions come from, then issue.') + '</div></div>';
 
+    var mixed = liveSets();
+    if (mixed.length > 1) {
+      html += '<div class="card" style="margin-bottom:14px;border-left:4px solid var(--danger,#e11d48);">' +
+        '<div style="font-weight:700;margin-bottom:4px;">Answer sheets don\u2019t all match one booklet</div>' +
+        '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">' + h(mixedSetsMsg(mixed)) + ' Printing is blocked until this is fixed. Move the ungraded ones onto the main set, or re-issue.</div>' +
+        '<button class="btn btn-primary btn-sm" id="swFixSets">Move ungraded sheets onto set ' + mixed[0].tag + '</button></div>';
+    }
     if (missing.length) {
       html += '<div class="card" style="margin-bottom:14px;border-left:4px solid var(--warn,#d97706);">' +
         '<div style="font-weight:700;margin-bottom:4px;">' + missing.length + ' enrolled student' + (missing.length === 1 ? ' has' : 's have') + ' no answer sheet yet</div>' +
@@ -277,6 +285,7 @@
     el('swMode').addEventListener('change', function () { el('swVersRow').style.display = el('swMode').value === 'versions' ? 'flex' : 'none'; });
     el('swIssue').addEventListener('click', issueSheets);
     if (el('swIssueNew')) { el('swIssueNew').addEventListener('click', issueMissing); }
+    if (el('swFixSets')) { el('swFixSets').addEventListener('click', fixStraySets); }
     if (el('swSelfPrint')) { el('swSelfPrint').addEventListener('change', saveSelfPrint); }
     renderPrintBox(mode, live);
   }
@@ -635,7 +644,7 @@
     var L = layoutFor(sheet), out = [];
     for (var p = 0; p < L.pages.length; p++) {
       out.push('<div class="sw-sheet">' + SheetwiseCore.renderPageSVG(L.pages[p], {
-        title: sheet._title || (S && S.title) || 'Paper exam', studentName: sheet.student_id ? sheet.student_label : '',
+        title: (sheet._title || (S && S.title) || 'Paper exam') + (isVersioned(sheet) ? ' \u00b7 Set ' + setTag(sheet.items) : ''), studentName: sheet.student_id ? sheet.student_label : '',
         studentLine2: sheet.student_id ? '' : (sheet.student_label || 'Spare') + ' \u2014 write your name',
         code: sheet.code, pageCount: L.pageCount }) + '</div>');
     }
@@ -647,6 +656,7 @@
 
   function printSheets(list) {
     if (!list.length) { return; }
+    if (S && S.sheets) { var sets = liveSets(); if (sets.length > 1) { say('swPrintMsg', 'Not printed. ' + mixedSetsMsg(sets) + ' Fix it in the red box above first.', 'err'); return; } }
     var multi = list.some(function (s) { return (s.page_count || 1) > 1; });
     openPrintWindow(S.title + ' \u2014 answer sheets', '<b>' + list.length + ' answer sheets</b>, sorted by last name, spares last. ' +
       (multi ? 'Each sheet has 2 pages: print <b>2-sided</b> (one piece of paper per student) and scan 2-sided.' : 'One page each: print 1-sided, no stapling.'), function () {
@@ -655,11 +665,12 @@
   }
   function printVersionBooklet(v) {
     var live = printOrder(); if (!live.length) { return; }
-    var set = live[0].items.versions[v], lab = letter(v);
+    var sets = liveSets(); if (sets.length > 1) { say('swPrintMsg', 'Not printed. ' + mixedSetsMsg(sets) + ' Fix it in the red box above first.', 'err'); return; }
+    var set = live[0].items.versions[v], lab = letter(v), tag = setTag(live[0].items);
     var named = live.filter(function (s) { return !!s.student_id; }).length, K = live[0].items.versions.length;
     openPrintWindow(S.title + ' \u2014 Version ' + lab, '<b>Master booklet, Version ' + lab + '.</b> Print ONE copy, then on the copier: <b>' + (Math.ceil(named / K) + 2) + ' copies, 2-sided, staple top-left</b>.', function () {
       return fetchItems(needIds([set])).then(function (map) {
-        return '<div class="sw-run">' + h(S.title) + ' \u00b7 VERSION ' + lab + '</div>' + bookletHTML(set, map, { version: lab });
+        return '<div class="sw-run">' + h(S.title) + ' \u00b7 VERSION ' + lab + ' \u00b7 SET ' + tag + '</div>' + bookletHTML(set, map, { version: lab, set: tag });
       });
     });
   }
@@ -700,7 +711,8 @@
     var b = ['<div class="sw-book">'];
     if (o.version) {
       b.push('<div class="sw-cover"><div class="big">' + o.version + '</div><div><h1>' + h(S.title) + '</h1>' +
-        '<div class="sub" style="margin:4px 0 0;font-size:11pt;">Question booklet \u00b7 <b>Version ' + o.version + '</b> \u00b7 ' + items.length + ' questions.<br>' +
+        '<div class="sub" style="margin:4px 0 0;font-size:11pt;">Question booklet \u00b7 <b>Version ' + o.version + '</b>' + (o.set ? ' \u00b7 Set <b>' + o.set + '</b>' : '') + ' \u00b7 ' + items.length + ' questions.<br>' +
+        (o.set ? 'Check that your answer sheet shows <b>Set ' + o.set + '</b> next to the exam title; if not, tell the proctor before you start.<br>' : '') +
         'On your answer sheet, fill bubble <b>' + o.version + '</b> in the <b>Booklet version</b> row first. Mark every answer on the answer sheet; only the sheet is graded.</div></div></div>');
     } else {
       b.push('<h1>' + h(S.title) + '</h1><div class="sub">' + h(o.student || '') + ' \u00b7 booklet ' + h(o.code || '') + ' \u00b7 ' + items.length + ' questions. Mark every answer on your answer sheet; only the sheet is graded.</div>');
@@ -1184,6 +1196,197 @@
     var a = answers && answers.V; return (a && a.value != null && a.value !== '') ? Number(a.value) : null;
   }
 
+
+  /* --------------------------------------------- booklet / question-set mix-up check
+     A student can answer from a booklet that does not belong to their answer sheet: another
+     section's booklet, a set left over from a second (re-issued or overlapping) print run, or
+     the wrong version letter. Every sheet is also scored against every question set that could
+     have been in the room, and a clearly better fit is shown to the instructor before saving.
+     Booklets and answer sheets carry a short set code so proctors can see a mismatch in class. */
+  function setKey(items) { return JSON.stringify(items && items.versions ? items.versions : (items || [])); }
+  function setTag(items) {
+    var s = setKey(items), x = 2166136261, i, A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789', o = '';
+    for (i = 0; i < s.length; i++) { x = Math.imul((x ^ s.charCodeAt(i)) >>> 0, 16777619) >>> 0; }
+    for (i = 0; i < 4; i++) { o += A.charAt(x % 32); x = Math.floor(x / 32); }
+    return o;
+  }
+  function layoutSig(items) {
+    var b = (items && items.versions ? items.versions[0] : items) || [];
+    return (items && items.versions ? items.versions.length : 0) + '|' + b.map(function (it) { return it.q + ':' + it.kind + ':' + (it.nopts || 0); }).join(',');
+  }
+  // Distinct booklet-version question sets among this exam's live sheets, largest first.
+  function liveSets() {
+    var by = {}, out = [];
+    S.sheets.forEach(function (s) {
+      if (s.status === 'void' || !isVersioned(s)) { return; }
+      var k = setKey(s.items), c = by[k];
+      if (!c) { c = by[k] = { key: k, items: s.items, tag: setTag(s.items), sheets: [] }; out.push(c); }
+      c.sheets.push(s);
+    });
+    out.sort(function (a, b) { return b.sheets.length - a.sheets.length; });
+    return out;
+  }
+  function mixedSetsMsg(sets) {
+    var others = [];
+    sets.slice(1).forEach(function (c) { c.sheets.forEach(function (s) { others.push(s.student_label || rosterName(s.student_id) || s.code); }); });
+    return 'This exam’s answer sheets carry ' + sets.length + ' different question sets: set ' + sets[0].tag + ' for ' + sets[0].sheets.length + ' sheets, and a different set for ' +
+      others.length + ' (' + others.slice(0, 10).join(', ') + (others.length > 10 ? ', …' : '') + '). One printed booklet cannot match both.';
+  }
+  // Every question set a student in this room could have held: this exam's sets plus the live
+  // sets of same-named paper exams (other sections) issued within 60 days of this one.
+  function loadCandidateSets() {
+    if (S.cands) { return Promise.resolve(S.cands); }
+    var list = [], seen = {}, t0 = null;
+    liveSets().forEach(function (c) { seen[c.key] = true; list.push({ key: c.key, items: c.items, tag: c.tag, where: '' }); });
+    S.sheets.forEach(function (s) { var t = Date.parse(s.created_at); if (!isNaN(t) && (t0 === null || t < t0)) { t0 = t; } });
+    function add(row, where) {
+      if (!row || !isVersioned(row)) { return; }
+      var t = Date.parse(row.created_at);
+      if (t0 !== null && !isNaN(t) && Math.abs(t - t0) > 60 * 864e5) { return; }
+      var k = setKey(row.items); if (seen[k]) { return; } seen[k] = true;
+      list.push({ key: k, items: row.items, tag: setTag(row.items), where: where });
+    }
+    function done() { S.cands = list; return list; }
+    return sb.from('im_exam').select('id,title').eq('title', S.title).neq('id', S.examId).limit(40).then(function (r) {
+      var exams = (r && !r.error && r.data) || [];
+      return runSeq(exams, function (ex) {
+        function one(asc) { return sb.from('im_paper_sheet').select('items,created_at').eq('exam_id', ex.id).neq('status', 'void').order('created_at', { ascending: asc }).limit(1); }
+        return Promise.all([one(true), one(false)]).then(function (rr) {
+          rr.forEach(function (x) { ((x && !x.error && x.data) || []).forEach(function (row) { add(row, 'the “' + ex.title + '” of another section'); }); });
+        }, function () {});
+      });
+    }).then(done, done);
+  }
+  function candItemIds(cands, ids) { cands.forEach(function (c) { versionSets(c).forEach(function (set) { set.forEach(function (it) { ids[String(it.item_id)] = true; }); }); }); }
+  // The clearly better fit for a student's bubbled answers, or null when their own set/version fits.
+  function mixupFor(answers, items, version, cands, itemMap) {
+    var holder = { items: items }, ownItems = itemsFor(holder, version);
+    if (!ownItems || !answers) { return null; }
+    var own = gradeItems(ownItems, answers, itemMap), ownKey = setKey(items), best = null, pool = cands.slice();
+    if (isVersioned(holder) && !cands.some(function (c) { return c.key === ownKey; })) { pool.push({ key: ownKey, items: items, tag: setTag(items), where: '' }); }
+    pool.forEach(function (c) {
+      versionSets(c).forEach(function (set, v) {
+        if (c.key === ownKey && v === version) { return; }
+        var g = null; try { g = gradeItems(set, answers, itemMap); } catch (e) { g = null; }
+        if (g && (!best || g.score > best.g.score)) { best = { c: c, v: v, g: g }; }
+      });
+    });
+    if (!best) { return null; }
+    var need = Math.max(6, Math.ceil(own.max * 0.2));
+    // a clear gap, and the better fit must look like real work (not a lucky guess pattern)
+    var clear = best.g.score - own.score >= need && best.g.score >= own.max * 0.45 && best.g.score >= own.score * 1.5;
+    return clear ? { own: own, alt: best, ownKey: ownKey, ownTag: setTag(items), ownV: version } : null;
+  }
+  function mixLabel(m) {
+    var same = m.alt.c.key === m.ownKey;
+    return (same ? 'version ' + letter(m.alt.v) + ' of the same set (wrong version bubble?)' : 'set ' + m.alt.c.tag + ', version ' + letter(m.alt.v)) + (m.alt.c.where ? ' — ' + m.alt.c.where : '');
+  }
+  function ownLabel(m) { return 'set ' + m.ownTag + (m.ownV != null ? ', version ' + letter(m.ownV) : ''); }
+  // Scan & grade: ask before saving any sheet that fits another booklet much better.
+  function showMixDecisions(list, C) {
+    var m = el('swGradeMsg'); if (!m) { return; }
+    m.className = 'msg err'; m.style.display = 'block';
+    m.innerHTML = '<div style="font-weight:700;margin-bottom:6px;">Nothing saved yet: ' + list.length + ' sheet' + (list.length === 1 ? ' fits' : 's fit') + ' a different booklet much better than the one printed for ' + (list.length === 1 ? 'it' : 'them') + '.</div>' +
+      '<div style="font-size:12.5px;margin-bottom:8px;">This happens when a student answers from another section’s booklet, a booklet from a different print run, or bubbles the wrong version letter. If you can, check the set code on the booklet they handed in. Choose for each:</div>' +
+      list.map(function (f, i) {
+        var nm = rosterName(studentOf(f.e)) || f.e.sheet.student_label || '';
+        return '<div style="margin:8px 0;padding-top:6px;border-top:1px solid var(--border);"><b>' + h(nm) + '</b> <span class="tag dim">' + h(f.e.sheet.code) + '</span><br>' +
+          '<label style="cursor:pointer;"><input type="radio" name="swMix' + i + '" value="alt" checked> Grade against ' + h(mixLabel(f.m)) + ': <b>' + f.m.alt.g.score + ' / ' + f.m.alt.g.max + '</b></label><br>' +
+          '<label style="cursor:pointer;"><input type="radio" name="swMix' + i + '" value="keep"> Keep the printed ' + h(ownLabel(f.m)) + ': ' + f.m.own.score + ' / ' + f.m.own.max + '</label></div>';
+      }).join('') + '<button class="btn btn-primary btn-sm" id="swMixGo">Save with these choices</button>';
+    el('swMixGo').addEventListener('click', function () {
+      S.scan.mixDecide = S.scan.mixDecide || {};
+      list.forEach(function (f, i) {
+        var pick = document.querySelector('input[name="swMix' + i + '"]:checked');
+        S.scan.mixDecide[f.e.key] = (pick && pick.value === 'keep') ? 'keep' : { items: f.m.alt.c.items, v: f.m.alt.v };
+      });
+      m.style.display = 'none';
+      gradeAndSave(C);
+    });
+  }
+  // Results: check every graded sheet of this exam.
+  function checkMixups(graded) {
+    say('swResMsg', 'Checking every graded sheet against every question set…');
+    var ids = {}, itemMap = null;
+    graded.forEach(function (s) { versionSets(s).forEach(function (set) { set.forEach(function (it) { ids[String(it.item_id)] = true; }); }); });
+    S.cands = null;
+    loadCandidateSets().then(function (cands) {
+      candItemIds(cands, ids);
+      return fetchItems(Object.keys(ids));
+    }).then(function (m) {
+      itemMap = m;
+      return loadStaticKeys(Object.keys(ids).filter(function (id) { return !(m[id] && m[id].generator_id); }));
+    }).then(function () {
+      var found = [];
+      graded.forEach(function (s) {
+        var mm = null; try { mm = mixupFor(s.answers || {}, s.items, versionFromAnswers(s, s.answers), S.cands, itemMap); } catch (e) { mm = null; }
+        if (mm) { found.push({ s: s, m: mm }); }
+      });
+      S.mixFound = found;
+      renderMixBox();
+      say('swResMsg', found.length ? found.length + ' sheet' + (found.length === 1 ? '' : 's') + ' fit another booklet much better — see below.' : 'No mix-ups: every graded sheet fits its own question set and version best (' + S.cands.length + ' set' + (S.cands.length === 1 ? '' : 's') + ' checked).', found.length ? 'err' : 'ok');
+    }).catch(function (err) { say('swResMsg', err && err.message ? err.message : String(err), 'err'); });
+  }
+  function renderMixBox() {
+    var box = el('swMixBox'); if (!box) { return; }
+    var found = S.mixFound || [];
+    if (!found.length) { box.innerHTML = ''; return; }
+    box.innerHTML = '<div class="card" style="margin-bottom:14px;border-left:4px solid var(--danger,#e11d48);"><div style="font-weight:700;margin-bottom:4px;">Possible booklet mix-ups</div>' +
+      '<div style="font-size:12.5px;color:var(--text-muted);margin-bottom:8px;">These students’ bubbled answers fit another booklet far better than the one printed for their sheet. Check the booklet they handed in if you can. Re-grading keeps their bubbled answers and updates the gradebook.</div>' +
+      '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Printed for</th><th>Score</th><th>Better fit</th><th>Score</th><th></th></tr></thead><tbody>' +
+      found.map(function (f, i) {
+        return '<tr><td>' + h(nameOf(f.s)) + ' <span class="tag dim">' + h(f.s.code) + '</span></td><td>' + h(ownLabel(f.m)) + '</td><td>' + h(f.s.score) + ' / ' + h(f.s.max_score) + '</td><td>' + h(mixLabel(f.m)) + '</td><td><b>' + f.m.alt.g.score + ' / ' + f.m.alt.g.max + '</b></td>' +
+          '<td><button class="btn btn-primary btn-sm" data-swmix="' + i + '">Re-grade against it</button></td></tr>';
+      }).join('') + '</tbody></table></div></div>';
+    Array.prototype.forEach.call(box.querySelectorAll('[data-swmix]'), function (b) {
+      b.addEventListener('click', function () { applyMix(Number(b.getAttribute('data-swmix'))); });
+    });
+  }
+  function applyMix(i) {
+    var f = S.mixFound && S.mixFound[i]; if (!f) { return; }
+    var s = f.s, a = f.m.alt, g = a.g, sid = s.student_id, oldScore = Number(s.score) || 0;
+    if (!confirm('Re-grade ' + nameOf(s) + ' against ' + mixLabel(f.m) + '?\n\nScore ' + oldScore + ' → ' + g.score + '. Their bubbled answers stay as they are; the sheet is switched to that question set and the gradebook is updated.')) { return; }
+    var answers = JSON.parse(JSON.stringify(s.answers || {}));
+    answers.V = { value: String(a.v), status: 'edited', edited: true };
+    var now = new Date().toISOString(), uid = State.user ? State.user.id : null;
+    say('swResMsg', 'Re-grading ' + nameOf(s) + '…');
+    sb.from('im_paper_sheet').update({ items: a.c.items, answers: answers, per_item: g.per, score: g.score, max_score: g.max, graded_at: now, graded_by: uid }).eq('id', s.id).then(function (r) {
+      if (r.error) { throw new Error(r.error.message); }
+      return sb.from('im_paper_change').insert({ sheet_id: s.id, exam_id: S.examId, course_id: S.courseId, q: 'V',
+        old_value: ownLabel(f.m), new_value: (a.c.key === f.m.ownKey ? 'set ' + f.m.ownTag : 'set ' + a.c.tag) + ', version ' + letter(a.v),
+        old_score: oldScore, new_score: g.score, note: 'Answered a different booklet than the one printed for this sheet', source: 'edit' });
+    }).then(function (r) {
+      if (r && r.error) { throw new Error('Audit log: ' + r.error.message); }
+      return sb.from('im_manual_exam_score').upsert([{ exam_id: S.examId, student_id: sid, course_id: S.courseId, points: g.score, updated_by: uid, updated_at: now }], { onConflict: 'exam_id,student_id' });
+    }).then(function (r) {
+      if (r && r.error) { throw new Error('Gradebook: ' + r.error.message); }
+      return loadBase().then(function () { return loadReviewData(); }).then(function () { return refreshSnapshots([s.id]); });
+    }).then(function () {
+      S.mixFound = (S.mixFound || []).filter(function (x) { return x !== f; });
+      renderResultsBody(); renderMixBox();
+      say('swResMsg', nameOf(s) + ' re-graded: ' + oldScore + ' → ' + g.score + '.', 'ok');
+    }).catch(function (err) { say('swResMsg', err && err.message ? err.message : String(err), 'err'); });
+  }
+  // Setup: move ungraded sheets that carry a stray set onto the main set (same layout, so
+  // copies already printed still scan). Graded ones are left to the Results check.
+  function fixStraySets() {
+    var sets = liveSets(); if (sets.length < 2) { return; }
+    var main = sets[0], sig = layoutSig(main.items), ids = [], graded = 0, odd = 0;
+    sets.slice(1).forEach(function (c) { c.sheets.forEach(function (s) {
+      if (s.status === 'graded') { graded++; return; }
+      if (layoutSig(s.items) !== sig) { odd++; return; }
+      ids.push(s.id);
+    }); });
+    if (!ids.length) { say('swIssueMsg', 'Nothing to move' + (graded ? ': the ' + graded + ' stray sheet(s) are already graded — use “Check for booklet mix-ups” under Results.' : '.') + (odd ? ' ' + odd + ' sheet(s) have a different layout; re-issue instead.' : ''), 'err'); return; }
+    if (!confirm('Move ' + ids.length + ' ungraded answer sheet(s) onto the main question set ' + main.tag + '? Their sheet codes stay the same, so copies already printed keep scanning; they must use the set ' + main.tag + ' booklets.')) { return; }
+    runSeq(chunk(ids, 50), function (part) {
+      return sb.from('im_paper_sheet').update({ items: main.items }).in('id', part).then(function (r) { if (r.error) { throw new Error(r.error.message); } });
+    }).then(function () { return loadBase(); }).then(function () {
+      renderSetup();
+      say('swIssueMsg', 'Moved ' + ids.length + ' sheet(s) onto set ' + main.tag + '.' + (graded ? ' ' + graded + ' graded sheet(s) were left as they are — check them under Results.' : ''), 'ok');
+    }).catch(function (err) { say('swIssueMsg', err && err.message ? err.message : String(err), 'err'); });
+  }
+
   /* ---------------------------------------------------- scan storage */
   var BUCKET = 'paper-scans';
   function dataUrlToBlob(u) {
@@ -1300,10 +1503,23 @@
         if (old.answers.V && old.answers.V.edited && isVersioned(e.sheet)) { e.version = Number(old.answers.V.value); }
       });
     }) : Promise.resolve()).then(function () {
+      return loadCandidateSets().then(function (cands) { candItemIds(cands, ids); }, function () {});
+    }).then(function () {
       return fetchItems(Object.keys(ids));
     }).then(function (m) {
       itemMap = m;
       return loadStaticKeys(Object.keys(ids).filter(function (id) { return !(m[id] && m[id].generator_id); }));
+    }).then(function () {
+      // Booklet mix-up check: nothing is written until every flagged sheet has a decision.
+      var flags = [], dec = S.scan.mixDecide || {};
+      todo.forEach(function (e) {
+        var d = dec[e.key];
+        if (d === 'keep') { return; }
+        if (d && d.items) { e.useItems = d.items; e.version = d.v; return; }
+        var mm = null; try { mm = mixupFor(e.answers, e.sheet.items, e.version, S.cands || [], itemMap); } catch (x) { mm = null; }
+        if (mm) { flags.push({ e: e, m: mm }); }
+      });
+      if (flags.length) { var stop = new Error('Booklet mix-up check'); stop.mixups = flags; throw stop; }
     }).then(function () {
       return runSeq(chunk(voids, 100), function (part) {
         return sb.from('im_paper_sheet').update({ status: 'void' }).in('id', part).then(function (r) { if (r.error) { throw new Error(r.error.message); } });
@@ -1325,13 +1541,15 @@
       var now = new Date().toISOString(), uid = State.user ? State.user.id : null;
       var ups = [], scoreRows = [], unknown = 0;
       todo.forEach(function (e) {
-        var items = itemsFor(e.sheet, e.version);
+        var items = itemsFor(e.useItems ? { items: e.useItems } : e.sheet, e.version);
         var g = gradeItems(items, e.answers, itemMap);
         unknown += g.unknownKey;
         var sid = studentOf(e), ans = {};
         if (e.answers.V) { ans.V = { value: e.answers.V.value, status: e.answers.V.status, edited: !!e.answers.V.edited }; }
         items.forEach(function (it) { var a = e.answers[it.q]; ans[it.q] = a ? { value: a.value, status: a.status, edited: !!a.edited } : { value: null, status: 'not_scanned' }; });
+        if (e.useItems) { ans.V = { value: String(e.version), status: 'edited', edited: true }; }
         ups.push({ e: e, sheet: e.row, sid: sid, patch: { student_id: sid, answers: ans, per_item: g.per, score: g.score, max_score: g.max, status: 'graded', graded_at: now, graded_by: uid } });
+        if (e.useItems) { ups[ups.length - 1].patch.items = e.useItems; }
         scoreRows.push({ exam_id: S.examId, student_id: sid, course_id: S.courseId, points: g.score, updated_by: uid, updated_at: now });
       });
       // (sheets a student no longer uses were retired before any sheet record was created)
@@ -1371,6 +1589,7 @@
       });
     }).catch(function (err) {
       var b = el('swGrade'); if (b) { b.disabled = false; }
+      if (err && err.mixups) { showMixDecisions(err.mixups, C); return; }
       say('swGradeMsg', err && err.message ? err.message : String(err), 'err');
     });
   }
@@ -1425,7 +1644,8 @@
     html += '<div class="card" style="margin-bottom:14px;display:flex;gap:22px;flex-wrap:wrap;align-items:center;">' +
       stat(graded.length, 'sheets graded') + stat(max ? Math.round(sum / max * 1000) / 10 + '%' : '\u2014', 'class average') +
       stat(openReq.length, 'open regrade requests', openReq.length) +
-      '<div style="flex:1"></div><button class="btn btn-ghost btn-sm" id="swRegrade">Re-grade all</button><button class="btn btn-ghost btn-sm" id="swCsv">Results (CSV)</button></div>';
+      '<div style="flex:1"></div><button class="btn btn-ghost btn-sm" id="swMixCheck">Check for booklet mix-ups</button><button class="btn btn-ghost btn-sm" id="swRegrade">Re-grade all</button><button class="btn btn-ghost btn-sm" id="swCsv">Results (CSV)</button></div>';
+    html += '<div id="swMixBox"></div>';
     html += releaseCardHTML();
     if (S.requests.length) { html += requestsCardHTML(); }
     html += '<div class="card" style="margin-bottom:14px;"><div style="font-weight:700;margin-bottom:8px;">Students</div><div class="tbl-wrap"><table class="tbl"><thead><tr><th>Student</th><th>Sheet</th><th>Version</th><th>Score</th><th>Edited</th><th>Scan</th><th></th></tr></thead><tbody>' +
@@ -1444,6 +1664,8 @@
       saveText(lines.join('\n'), fileBase() + '_results.csv');
     });
     el('swRegrade').addEventListener('click', function () { regradeAll(graded); });
+    el('swMixCheck').addEventListener('click', function () { checkMixups(graded); });
+    renderMixBox();
     Array.prototype.forEach.call(el('swBody').querySelectorAll('[data-swopen]'), function (b) {
       b.addEventListener('click', function () { openSheetView(b.getAttribute('data-swopen'), null, null); });
     });

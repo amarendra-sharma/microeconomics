@@ -569,14 +569,14 @@
 <script src="im-quiz.js?v=drawlog1"></script>
 <script src="im-backend.js?v=retry1"></script>
 <script src="sheetwise-core.js?v=sw5"></script>
-<script src="sw-portal.js?v=sw11"></script>
+<script src="sw-portal.js?v=sw12"></script>
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script>
 /* ====================================================================
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-lti3';
+var SA_BUILD = 'intro-micro-portal-2026-12-join-refresh';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -1218,8 +1218,10 @@ function enterApp(user){
   // platform settings (needed by the subscribe prompt for everyone) + access
   loadPlatformSettings();
   maybeCreateProfRequest();
-  maybeJoinFromSignup();
-  resolveAccess().then(function(){
+  // Join first (signup join code), THEN resolve access and the course: a brand-new
+  // student is not enrolled until the join RPC returns, and resolving access first
+  // left them locked out of the course they just joined until they reloaded.
+  maybeJoinFromSignup().then(function(){ return resolveAccess(); }).then(function(){
     // student self-study provisioning (own course for practice/progress)
     return ensureProfileAndCourse();
   }).then(function(){
@@ -8529,10 +8531,29 @@ function maybeJoinFromSignup() {
   if (!code) {
     try { code = localStorage.getItem('im_pending_join'); } catch (e) { code = null; }
   }
-  if (!u || !code) { return; }
-  joinCourseByCode(code, function(err, course) {
-    try { localStorage.removeItem('im_pending_join'); } catch (e) {}
-    if (!err && course) { ensureProfileAndCourse(); if(currentView==='home'){ loadHome(); } }
+  if (!u || !code) { return Promise.resolve(null); }
+  return new Promise(function(resolve){
+    joinCourseByCode(code, function(err, course) {
+      try { localStorage.removeItem('im_pending_join'); } catch (e) {}
+      // Show the course just joined (the caller resolves access and the course next).
+      if (!err && course && course.id) { stuRememberCourse(course.id); }
+      resolve(course || null);
+    });
+  });
+}
+/* After a successful join: make the joined course the one the portal shows, then
+   refresh access (waivers, enrollment), the student's course list and every view
+   that depends on them -- the same steps as signing in, without a reload. */
+function stuRememberCourse(courseId){
+  try { if (State.user && courseId) { localStorage.setItem(stuPickKey(), courseId); } } catch (e) {}
+}
+function afterCourseJoined(courseId){
+  stuRememberCourse(courseId);
+  return resolveAccess().then(function(){ return ensureProfileAndCourse(); }).then(function(){
+    try { renderChapters(); renderArenas(); fillPracticeChapters(); } catch (e) {}
+    try { renderStuCoursePick(); } catch (e) {}
+    try { refreshAnnBadge(); } catch (e) {}
+    if (typeof currentView === 'undefined' || currentView === 'home') { loadHome(); }
   });
 }
 
@@ -8582,8 +8603,8 @@ function maybeHandleInboundCourse() {
   var code = decodeURIComponent(m[1]);
   joinCourseByCode(code, function(err, course) {
     if (!err && course) {
-      // refresh enrollment-derived state silently
-      ensureProfileAndCourse();
+      // refresh access + enrollment-derived state and show the joined course
+      afterCourseJoined(course.id);
     }
   });
 }
@@ -9247,8 +9268,8 @@ function openJoinCourse() {
       $('jcJoin').disabled = false;
       var el = $('jcMsg');
       if (err) { el.textContent = err; el.className = 'msg err'; return; }
-      el.textContent = 'Joined "' + (course.title || 'course') + '". ' + (course.requires_payment ? 'Subscribe to unlock all content.' : ''); el.className = 'msg ok';
-      setTimeout(function(){ close(); loadHome(); }, 1200);
+      el.textContent = 'Joined "' + (course.title || 'course') + '". Opening it now\u2026'; el.className = 'msg ok';
+      afterCourseJoined(course.id).then(function(){ close(); }, function(){ close(); loadHome(); });
     });
   });
 }
