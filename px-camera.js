@@ -22,7 +22,7 @@
  * ==========================================================================*/
 var PXCamera = (function () {
   'use strict';
-  var VERSION = 'px-camera-2026-12-idglasses';
+  var VERSION = 'px-camera-2026-12-rules2';
   var MP_VER = '0.10.14';
   var MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VER;
   var FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
@@ -332,7 +332,7 @@ var PXCamera = (function () {
       }
       function roomStep() {
         if (room === 'off') { screenStep(); return; }
-        panel(step('Room scan', 'Slowly turn your camera (or laptop) to show the whole room and your desk. Recording lasts 15 seconds.',
+        panel(step('Room scan', 'Slowly turn your camera (or laptop) to show the whole room and your desk. Recording lasts 15 seconds.' + (room === 'required' ? '' : ' Skipping is recorded and shown to your instructor.'),
                    btn('pxRoom', 'Start 15-second room scan', true) + (room === 'required' ? '' : btn('pxRoomSkip', 'Skip', false))));
         on('pxRoomSkip', function () { K.record('room_scan_skipped'); screenStep(); });
         on('pxRoom', function () {
@@ -416,7 +416,12 @@ var PXCamera = (function () {
           '<li><b>Smart glasses</b> (any glasses with a camera, speaker or display)</li>' +
           '<li>Earbuds, headphones or hearing devices other than medical ones</li>' +
           '<li>Phones, smartwatches, tablets or a second computer</li>' +
-          '<li>Other people in the room, and help from anyone or any AI tool</li></ul>' +
+          '<li>Other people in the room, and help from anyone or any AI tool</li>' +
+          '<li>Browser extensions that add panels to the page (Grammarly, AI helpers, translators): turn them off first</li></ul>' +
+          '<div style="margin-top:8px;">Also:</div><ul style="margin:4px 0 0 18px;padding:0;">' +
+          '<li><b>Stay on this page</b> from now until you submit. Switching tabs or apps, or minimising the window, is recorded, even during these check-in steps.</li>' +
+          '<li><b>Keep your whole face in the camera</b> the entire time: sit facing the screen, with light in front of you, not behind.</li>' +
+          '<li>Do the <b>room scan</b>. Skipping it is recorded and shown to your instructor.</li></ul>' +
           '<div style="margin-top:8px;color:#b3a9d6;">Your camera, microphone and this window are monitored, and photos are saved for your instructor.</div></div>' +
           '<label style="display:flex;gap:8px;align-items:flex-start;justify-content:center;font-size:13px;margin-bottom:10px;cursor:pointer;">' +
           '<input type="checkbox" id="pxRulesOk" style="margin-top:3px;"> <span>I am not using any of these, and I agree to the rules.</span></label>' +
