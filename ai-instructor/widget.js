@@ -73,7 +73,10 @@ function init() {
     if (!staff && picked && inList(CONFIG.courseIds, picked)) return picked;   // the student chose another of their AI-enabled courses
     return (staff ? [s.teachCourseId, s.payCourseId, s.currentCourseId] : [s.payCourseId, s.currentCourseId]).find((id) => id && inList(CONFIG.courseIds, id)) || null;
   };
-  const ready = () => !!(window.sb && activeCourse());
+  // Never available while a proctored quiz or exam is running on this page (either proctoring engine).
+  // The server refuses too (assessment lock); this keeps the button and panel out of sight.
+  const proctoring = () => { try { return !!((window.PXProctor && window.PXProctor.isActive && window.PXProctor.isActive()) || (window.MNProctor && window.MNProctor.isActive && window.MNProctor.isActive())); } catch (_) { return false; } };
+  const ready = () => !!(window.sb && activeCourse()) && !proctoring();
   const style = document.createElement('style'); style.textContent = CSS; document.head.appendChild(style);
 
   const btn = el('button', 'aiw-btn', 'Ask AI Instructor'); btn.type = 'button'; btn.hidden = true; btn.setAttribute('aria-haspopup', 'dialog');
@@ -252,7 +255,7 @@ function init() {
   });
   reviewBtn.onclick = openReview;
   function close() { closeReview(); panel.hidden = true; btn.hidden = !ready(); btn.focus(); }
-  btn.onclick = () => { panel.hidden = false; btn.hidden = true; input.focus(); loadCourseChoices().then(loadReview); };
+  btn.onclick = () => { if (proctoring()) { btn.hidden = true; return; } panel.hidden = false; btn.hidden = true; input.focus(); loadCourseChoices().then(loadReview); };
   closeBtn.onclick = close;
   send.onclick = ask;
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } });

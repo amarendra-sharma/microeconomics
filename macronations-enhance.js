@@ -291,7 +291,7 @@
       setTimeout(go, 2500);
     })();
     ['widget.js', 'teach-panel.js'].forEach(function (f) {
-      var s = document.createElement('script'); s.type = 'module'; s.src = 'ai-instructor/' + f + '?v=20261103a'; document.head.appendChild(s);
+      var s = document.createElement('script'); s.type = 'module'; s.src = 'ai-instructor/' + f + '?v=20261218a'; document.head.appendChild(s);
     });
   } catch (e) {}
 })();

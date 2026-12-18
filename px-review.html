@@ -112,7 +112,7 @@
         <div class="card">
           <h2>Decision</h2>
           <div id="curDecision" class="small muted"></div>
-          <label for="decNote">Note to the student (they will see it)</label>
+          <label for="decNote">Note to the student (they will see it, and it is emailed to them when you save)</label>
           <textarea id="decNote" placeholder="e.g. Left the exam tab twice; reviewed photos show the student alone. No further action."></textarea>
           <div class="row" style="margin-top:10px;">
             <button class="green" data-dec="cleared">Cleared</button>
@@ -384,7 +384,7 @@
     b.addEventListener('click', function () {
       var dec = b.getAttribute('data-dec');
       rpc('px_review_session', keyArg({ p_session: cur.session, p_decision: dec, p_note: $('decNote').value }))
-        .then(function () { msg('decMsg', 'Saved.'); loadDetail(); }, function (e) { msg('decMsg', e.message, true); });
+        .then(function () { msg('decMsg', $('decNote').value.replace(/\s/g, '') ? 'Saved. The note is being emailed to the student.' : 'Saved.'); loadDetail(); }, function (e) { msg('decMsg', e.message, true); });
     });
   });
   Array.prototype.forEach.call(document.querySelectorAll('[data-ap]'), function (b) {
