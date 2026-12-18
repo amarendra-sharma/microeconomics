@@ -11,7 +11,7 @@
  *   clip-<t>.webm   9-second clip on serious flags (max clips_per_session, 8)
  *   id-<t>.jpg      ID photo at check-in (full camera resolution, student confirms it)
  *   glasses-<t>.jpg glasses held up to the camera (smart-glasses check)
- *   room-<t>.webm   room scan at check-in (15 s)
+ *   room-<t>.webm   room + desk scan at check-in (20 s)
  *   cam-/screen-<t>-<n>.webm   premium plan only: continuous low-res recording
  *
  * Face/phone detection uses Google MediaPipe Tasks (Apache-2.0), fetched from a
@@ -22,7 +22,7 @@
  * ==========================================================================*/
 var PXCamera = (function () {
   'use strict';
-  var VERSION = 'px-camera-2026-12-rules2';
+  var VERSION = 'px-camera-2026-12-rules3';
   var MP_VER = '0.10.14';
   var MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VER;
   var FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
@@ -332,12 +332,12 @@ var PXCamera = (function () {
       }
       function roomStep() {
         if (room === 'off') { screenStep(); return; }
-        panel(step('Room scan', 'Slowly turn your camera (or laptop) to show the whole room and your desk. Recording lasts 15 seconds.' + (room === 'required' ? '' : ' Skipping is recorded and shown to your instructor.'),
-                   btn('pxRoom', 'Start 15-second room scan', true) + (room === 'required' ? '' : btn('pxRoomSkip', 'Skip', false))));
+        panel(step('Room scan', 'Slowly turn your camera (or laptop) around the whole room, then <b>tilt it down to show your entire desk surface</b>: the area around and in front of your keyboard, with nothing on it except what is allowed. Recording lasts 20 seconds.' + (room === 'required' ? '' : ' Skipping is recorded and shown to your instructor.'),
+                   btn('pxRoom', 'Start 20-second room and desk scan', true) + (room === 'required' ? '' : btn('pxRoomSkip', 'Skip', false))));
         on('pxRoomSkip', function () { K.record('room_scan_skipped'); screenStep(); });
         on('pxRoom', function () {
           var b = $('pxRoom'); if (b) { b.disabled = true; b.textContent = 'Recording…'; }
-          recordClip(V.stream, 15000, 'room').then(function (name) {
+          recordClip(V.stream, 20000, 'room').then(function (name) {
             if (name) { K.record('room_scan_done', { file: name }); } else { K.record('room_scan_skipped', { reason: 'could not record' }); }
             screenStep();
           });
@@ -421,7 +421,7 @@ var PXCamera = (function () {
           '<div style="margin-top:8px;">Also:</div><ul style="margin:4px 0 0 18px;padding:0;">' +
           '<li><b>Stay on this page</b> from now until you submit. Switching tabs or apps, or minimising the window, is recorded, even during these check-in steps.</li>' +
           '<li><b>Keep your whole face in the camera</b> the entire time: sit facing the screen, with light in front of you, not behind.</li>' +
-          '<li>Do the <b>room scan</b>. Skipping it is recorded and shown to your instructor.</li></ul>' +
+          '<li>Do the <b>room and desk scan</b>: show the whole room, then your entire desk surface. Skipping it is recorded and shown to your instructor.</li></ul>' +
           '<div style="margin-top:8px;color:#b3a9d6;">Your camera, microphone and this window are monitored, and photos are saved for your instructor.</div></div>' +
           '<label style="display:flex;gap:8px;align-items:flex-start;justify-content:center;font-size:13px;margin-bottom:10px;cursor:pointer;">' +
           '<input type="checkbox" id="pxRulesOk" style="margin-top:3px;"> <span>I am not using any of these, and I agree to the rules.</span></label>' +
