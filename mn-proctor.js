@@ -460,11 +460,83 @@ var MNProctor = (function () {
   }
   function isActive(){ return S.active; }
 
+
+  // -- instructor review comments (emailed to the student) ------------------
+  // Adds an outcome + comment box under each student's integrity record. Saving a
+  // comment stores it (mn_proctor_review_save) and the server emails the student.
+  function mnpReviewApp(table){
+    var p = String(table || TABLE || '').split('_')[0];
+    return p === 'mn' ? 'eq' : p;
+  }
+  function mnpReviewUI(hostEl, examId, rows, table){
+    if(!SB || !SB.rpc || !rows || !rows.length){ return; }
+    var app = mnpReviewApp(table);
+    var courseByStu = {}; var courses = {};
+    rows.forEach(function(r){ if(r.course_id){ courseByStu[r.student_id] = String(r.course_id); courses[String(r.course_id)] = true; } });
+    var cids = Object.keys(courses);
+    if(!cids.length){ return; }
+    var DEC = [['cleared','Cleared: no concern'],['warning','Warning'],['violation','Integrity violation'],['needs_review','Needs further review']];
+    var DECLBL = {}; DEC.forEach(function(d){ DECLBL[d[0]] = d[1]; });
+    var lists = cids.map(function(cid){
+      return SB.rpc('mn_proctor_review_list', { p_app: app, p_course: cid, p_exam: String(examId) }).then(function(res){
+        return res && !res.error ? (res.data || []) : null;
+      }, function(){ return null; });
+    });
+    Promise.all(lists).then(function(all){
+      var byStu = {}; var ok = false;
+      all.forEach(function(l){ if(l){ ok = true; l.forEach(function(x){ byStu[x.student_id] = x; }); } });
+      if(!ok){ return; }  // not staff for this course (or feature not installed): show nothing
+      Array.prototype.forEach.call(hostEl.querySelectorAll('.mnpSnap'), function(w){
+        var parts = (w.getAttribute('data-snap') || '').split('/');
+        var sid = parts[parts.length - 1];
+        var cid = courseByStu[sid];
+        if(!cid || w.parentNode.querySelector('.mnpRev')){ return; }
+        var cur = byStu[sid] || null;
+        var box = document.createElement('div');
+        box.className = 'mnpRev';
+        box.style.cssText = 'margin-top:10px;border-top:1px solid rgba(128,128,128,.2);padding-top:8px;';
+        var opts = DEC.map(function(d){ return '<option value="'+d[0]+'"'+((cur && cur.decision===d[0]) || (!cur && d[0]==='cleared') ? ' selected' : '')+'>'+esc(d[1])+'</option>'; }).join('');
+        box.innerHTML =
+          '<div style="font-size:12.5px;font-weight:600;margin-bottom:4px;">Instructor review</div>'+
+          '<div class="mnpRevCur" style="font-size:11.5px;opacity:.7;margin-bottom:6px;"></div>'+
+          '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-bottom:6px;">'+
+            '<label style="font-size:12px;">Outcome <select class="mnpRevDec" style="font-size:12px;padding:3px 6px;">'+opts+'</select></label></div>'+
+          '<textarea class="mnpRevNote" rows="3" maxlength="4000" placeholder="Comment to the student. It is emailed to them when you save." style="width:100%;box-sizing:border-box;font:inherit;font-size:12.5px;padding:6px;border-radius:6px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;"></textarea>'+
+          '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;">'+
+            '<button type="button" class="mnpRevSave" style="font-size:12px;padding:5px 12px;border-radius:6px;border:0;background:#3b6ef5;color:#fff;cursor:pointer;">Save</button>'+
+            '<span class="mnpRevMsg" style="font-size:12px;opacity:.8;"></span></div>';
+        w.parentNode.appendChild(box);
+        var note = box.querySelector('.mnpRevNote');
+        var curEl = box.querySelector('.mnpRevCur');
+        function showCur(c){
+          curEl.textContent = c ? ('Saved: ' + (DECLBL[c.decision] || c.decision) + (c.reviewer ? ' by ' + c.reviewer : '') +
+            (c.reviewed_at ? ' on ' + String(c.reviewed_at).replace('T',' ').slice(0,16) : '')) : 'No review saved yet.';
+        }
+        showCur(cur);
+        if(cur && cur.note){ note.value = cur.note; }
+        box.querySelector('.mnpRevSave').addEventListener('click', function(){
+          var btn = this; var msg = box.querySelector('.mnpRevMsg');
+          var dec = box.querySelector('.mnpRevDec').value; var txt = note.value;
+          var hasNote = !!txt.replace(/\s/g, '');
+          var changed = !cur || (cur.note || '') !== txt.replace(/^\s+|\s+$/g, '');
+          if(hasNote && changed && !window.confirm('Save this review? The comment will be emailed to the student.')){ return; }
+          btn.disabled = true; msg.textContent = 'Saving\u2026';
+          SB.rpc('mn_proctor_review_save', { p_app: app, p_course: cid, p_exam: String(examId), p_student: sid, p_decision: dec, p_note: txt }).then(function(res){
+            btn.disabled = false;
+            if(res && res.error){ msg.textContent = res.error.message || 'Could not save.'; return; }
+            cur = { decision: dec, note: txt.replace(/^\s+|\s+$/g, ''), reviewer: 'you', reviewed_at: new Date().toISOString() };
+            showCur(cur);
+            msg.textContent = hasNote ? (changed ? 'Saved. The comment is being emailed to the student.' : 'Saved.') : 'Saved (no comment, so no email).';
+          }, function(e){ btn.disabled = false; msg.textContent = (e && e.message) || 'Could not save.'; });
+        });
+      });
+    });
+  }
   // -- instructor integrity viewer ------------------------------------------
   // hostEl: element to render into. Reads events + signed snapshot URLs.
-  function renderIntegrityLog(examId, hostEl){
+  function renderIntegrityLog(examId, hostEl, table){
     hostEl.innerHTML='<div style="opacity:.7;font-size:13px;">Loading integrity log\u2026</div>';
-    SB.from(TABLE).select('student_id,violations,events,updated_at').eq('exam_id',examId).order('violations',{ascending:false}).then(function(res){
+    SB.from(table || TABLE).select('student_id,course_id,violations,events,updated_at').eq('exam_id',examId).order('violations',{ascending:false}).then(function(res){
       if(res.error){ hostEl.innerHTML='<div style="opacity:.7;">'+esc(res.error.message)+'</div>'; return; }
       var rows=res.data?res.data:[];
       if(rows.length===0){ hostEl.innerHTML='<div style="opacity:.7;font-size:13px;">No proctoring events recorded yet.</div>'; return; }
@@ -486,6 +558,7 @@ var MNProctor = (function () {
           '</div>';
         });
         hostEl.innerHTML=html;
+        try{ mnpReviewUI(hostEl, examId, rows, table); }catch(_e){}
         Array.prototype.forEach.call(hostEl.querySelectorAll('.mnpSnap'), function(w){
           var prefix=w.getAttribute('data-snap');
           SB.storage.from(BUCKET).list(prefix, { limit:100, sortBy:{ column:'name', order:'desc' } }).then(function(lr){
