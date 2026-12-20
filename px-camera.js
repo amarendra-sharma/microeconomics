@@ -22,7 +22,7 @@
  * ==========================================================================*/
 var PXCamera = (function () {
   'use strict';
-  var VERSION = 'px-camera-2026-12-rules3';
+  var VERSION = 'px-camera-2026-12-rules4';
   var MP_VER = '0.10.14';
   var MP_BASE = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@' + MP_VER;
   var FACE_MODEL = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
@@ -420,6 +420,7 @@ var PXCamera = (function () {
           '<li>Browser extensions that add panels to the page (Grammarly, AI helpers, translators): turn them off first</li></ul>' +
           '<div style="margin-top:8px;">Also:</div><ul style="margin:4px 0 0 18px;padding:0;">' +
           '<li><b>Stay on this page</b> from now until you submit. Switching tabs or apps, or minimising the window, is recorded, even during these check-in steps.</li>' +
+          '<li>Need to calculate? Use the <b>Calculator</b> button inside the quiz. Do not use a phone or a separate calculator.</li>' +
           '<li><b>Keep your whole face in the camera</b> the entire time: sit facing the screen, with light in front of you, not behind.</li>' +
           '<li>Do the <b>room and desk scan</b>: show the whole room, then your entire desk surface. Skipping it is recorded and shown to your instructor.</li></ul>' +
           '<div style="margin-top:8px;color:#b3a9d6;">Your camera, microphone and this window are monitored, and photos are saved for your instructor.</div></div>' +

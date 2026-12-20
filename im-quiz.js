@@ -293,6 +293,72 @@
   /* ---- GRADED QUIZ MODE (soft-proctored) ---------------------------------
      Builds a fixed list of items with per-student seeds, collects all answers,
      submits once to the grading Edge Function. Answers are not revealed inline. */
+  /* On-screen calculator for graded quizzes and exams (Dec 2026). Proctored quizzes
+     forbid phones and other devices, so numeric questions need a calculator inside
+     the page. It lives inside the quiz container (never appended to <body>), so the
+     proctor does not treat it as injected UI. Arithmetic only: + - x / ( ) and
+     decimals, parsed by hand (no eval). */
+  function imqCalcEval(s) {
+    var t = String(s).replace(/\u00d7/g, "*").replace(/\u00f7/g, "/").replace(/\u2212/g, "-").replace(/\s+/g, "");
+    if (!t || !/^[0-9.+\-*\/()]*$/.test(t)) { return null; }
+    var pos = 0;
+    function peek() { return t.charAt(pos); }
+    function num() {
+      var st = pos;
+      while (/[0-9.]/.test(peek())) { pos++; }
+      if (st === pos) { throw new Error("x"); }
+      var v = parseFloat(t.slice(st, pos));
+      if (isNaN(v)) { throw new Error("x"); }
+      return v;
+    }
+    function factor() {
+      var c = peek();
+      if (c === "-") { pos++; return -factor(); }
+      if (c === "+") { pos++; return factor(); }
+      if (c === "(") { pos++; var v = expr(); if (peek() !== ")") { throw new Error("x"); } pos++; return v; }
+      return num();
+    }
+    function term() {
+      var v = factor();
+      while (peek() === "*" || peek() === "/") { var o = t.charAt(pos++); var r = factor(); v = (o === "*") ? v * r : v / r; }
+      return v;
+    }
+    function expr() {
+      var v = term();
+      while (peek() === "+" || peek() === "-") { var o = t.charAt(pos++); var r = term(); v = (o === "+") ? v + r : v - r; }
+      return v;
+    }
+    try { var out = expr(); return (pos === t.length && isFinite(out)) ? out : null; } catch (e) { return null; }
+  }
+  function imqCalculator() {
+    var box = el("div", { "class": "imq-calc", "style": "display:none;flex-basis:100%;margin-top:6px;max-width:280px;border:1px solid #cbd5e1;border-radius:10px;padding:10px;background:#f8fafc;" });
+    var field = el("input", { "type": "text", "inputmode": "decimal", "autocomplete": "off", "spellcheck": "false", "aria-label": "Calculator",
+      "style": "width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:16px;font-family:monospace;text-align:right;" });
+    var res = el("div", { "style": "min-height:20px;text-align:right;font-family:monospace;font-size:14px;color:#0f3d9e;margin:4px 2px 8px;" }, "");
+    function fmt(v) { return String(Math.round(v * 1e6) / 1e6); }
+    function show() { var v = imqCalcEval(field.value); res.textContent = (field.value && v !== null) ? "= " + fmt(v) : ""; return v; }
+    function equals() { var v = show(); if (v !== null) { field.value = fmt(v); show(); } }
+    box.appendChild(field); box.appendChild(res);
+    var grid = el("div", { "style": "display:grid;grid-template-columns:repeat(4,1fr);gap:6px;" });
+    ["7", "8", "9", "\u00f7", "4", "5", "6", "\u00d7", "1", "2", "3", "\u2212", "0", ".", "(", ")", "C", "\u232b", "+", "="].forEach(function (k) {
+      var b = el("button", { "type": "button", "style": "padding:9px 0;border:1px solid #cbd5e1;border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;" +
+        (k === "=" ? "background:#0f3d9e;color:#fff;" : "background:#fff;color:#0f172a;") }, k);
+      b.addEventListener("click", function () {
+        if (k === "C") { field.value = ""; }
+        else if (k === "\u232b") { field.value = field.value.slice(0, -1); }
+        else if (k === "=") { equals(); return; }
+        else { field.value += k; }
+        show();
+      });
+      grid.appendChild(b);
+    });
+    field.addEventListener("input", show);
+    field.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); equals(); } });
+    box.appendChild(grid);
+    box.appendChild(el("div", { "style": "font-size:11px;color:#64748b;margin-top:6px;" }, "Type or tap. Copy the result into your answer and round as the question asks."));
+    return box;
+  }
+
   function quiz(spec, mountEl, cfg) {
     /* spec supports two shapes:
        (a) chapter quiz:  { chapter, items:[genId, ...], count }
@@ -430,6 +496,10 @@
     prevBtn.addEventListener("click", function () { if (cur > 0) { cur--; showCur(); if (global.scrollTo) { global.scrollTo(0, 0); } } });
     nextBtn.addEventListener("click", function () { if (cur < instances.length - 1) { cur++; showCur(); if (global.scrollTo) { global.scrollTo(0, 0); } } });
     nav.appendChild(prevBtn); nav.appendChild(progress); nav.appendChild(nextBtn);
+    var calcPanel = imqCalculator();
+    var calcBtn = el("button", { "type": "button", "style": navBtnStyle }, "Calculator");
+    calcBtn.addEventListener("click", function () { var open = calcPanel.style.display === "none"; calcPanel.style.display = open ? "" : "none"; calcBtn.textContent = open ? "Hide calculator" : "Calculator"; });
+    nav.appendChild(calcBtn); nav.appendChild(calcPanel);
 
     function doSubmit() {
       if (submit.disabled) { return; }
