@@ -359,6 +359,21 @@
     return box;
   }
 
+  /* One calculator for exam pages, which re-render per question: the same node is
+     re-attached each time, so what the student typed survives Next/Previous. */
+  var calcWidget = null;
+  function calculatorWidget() {
+    if (calcWidget) { return calcWidget; }
+    var panel = imqCalculator();
+    var wrap = el("div", { "class": "imq-calc-wrap", "style": "display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;" });
+    var b = el("button", { "type": "button", "style": "padding:8px 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font-weight:600;font-size:14px;cursor:pointer;" }, "Calculator");
+    b.addEventListener("click", function () { var open = panel.style.display === "none"; panel.style.display = open ? "" : "none"; b.textContent = open ? "Hide calculator" : "Calculator"; });
+    wrap.appendChild(b); wrap.appendChild(panel);
+    calcWidget = wrap;
+    return wrap;
+  }
+  global.IMQ_HAS_CALC = true;   /* mn-proctor.js then skips its floating calculator */
+
   function quiz(spec, mountEl, cfg) {
     /* spec supports two shapes:
        (a) chapter quiz:  { chapter, items:[genId, ...], count }
@@ -589,5 +604,5 @@
   }
 
   global.IMQuiz = { practice: practice, quiz: quiz, renderQuestion: renderQuestion, setBank: function (ch, ids) { CH_BANK[ch] = ids; },
-    getBank: function (ch) { return (CH_BANK[ch] || []).slice(); } };
+    getBank: function (ch) { return (CH_BANK[ch] || []).slice(); }, calculatorWidget: calculatorWidget };
 })(this);

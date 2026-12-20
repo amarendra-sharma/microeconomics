@@ -88,6 +88,7 @@ var MNProctor = (function () {
     rules += '<li>Stay in this browser window and in fullscreen for the whole exam.</li>';
     rules += '<li>Do <b>not</b> open another window or tab, switch apps, or minimize.</li>';
     rules += '<li>Copy, paste, and right-click are disabled.</li>';
+    if(!window.IMQ_HAS_CALC){ rules += '<li>Need to calculate? Use the <b>Calculator</b> button on the page. Phones and separate calculators are not allowed.</li>'; }
     if(cam){
       rules += '<li>Your webcam <b>and microphone</b> stay on. A photo is saved when a rule is broken, and a short <b>video clip</b> is recorded if talking is detected during the exam.' + (exam.camera_mode==='block'?' A working camera is required to start.':'') + '</li>';
       rules += '<li>Hold your <b>photo ID</b> up to the camera and capture it below before starting.</li>';
@@ -178,6 +179,56 @@ var MNProctor = (function () {
   }
 
   // -- monitoring ------------------------------------------------------------
+  // -- on-screen calculator (Dec 2026) -----------------------------------------
+  // Proctored work forbids phones and separate calculators, so a basic calculator
+  // floats over the page while proctoring is active. Arithmetic only (+ - x / ( )
+  // and decimals), parsed by hand -- no eval. Skipped where the course's own quiz
+  // engine already shows one (Intro Micro sets window.IMQ_HAS_CALC).
+  function calcEval(s){
+    var t=String(s).replace(/\u00d7/g,'*').replace(/\u00f7/g,'/').replace(/\u2212/g,'-').replace(/\s+/g,'');
+    if(!t || !/^[0-9.+\-*\/()]*$/.test(t)){ return null; }
+    var pos=0;
+    function peek(){ return t.charAt(pos); }
+    function num(){ var st=pos; while(/[0-9.]/.test(peek())){ pos++; } if(st===pos){ throw new Error('x'); } var v=parseFloat(t.slice(st,pos)); if(isNaN(v)){ throw new Error('x'); } return v; }
+    function factor(){ var c=peek(); if(c==='-'){ pos++; return -factor(); } if(c==='+'){ pos++; return factor(); } if(c==='('){ pos++; var v=expr(); if(peek()!==')'){ throw new Error('x'); } pos++; return v; } return num(); }
+    function term(){ var v=factor(); while(peek()==='*'||peek()==='/'){ var o=t.charAt(pos++); var r=factor(); v=(o==='*')?v*r:v/r; } return v; }
+    function expr(){ var v=term(); while(peek()==='+'||peek()==='-'){ var o=t.charAt(pos++); var r=term(); v=(o==='+')?v+r:v-r; } return v; }
+    try{ var out=expr(); return (pos===t.length && isFinite(out)) ? out : null; }catch(e){ return null; }
+  }
+  function showCalculator(){
+    if(S.calc || window.IMQ_HAS_CALC){ return; }
+    var wrap=document.createElement('div'); wrap.id='mnpCalc';
+    wrap.style.cssText='position:fixed;right:14px;bottom:14px;z-index:10000;font:14px/1.3 system-ui,sans-serif;display:flex;flex-direction:column;align-items:flex-end;gap:6px;';
+    var panel=document.createElement('div');
+    panel.style.cssText='display:none;width:240px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:10px;padding:10px;box-shadow:0 6px 24px rgba(0,0,0,.25);';
+    var field=document.createElement('input'); field.type='text'; field.setAttribute('inputmode','decimal'); field.setAttribute('autocomplete','off'); field.setAttribute('aria-label','Calculator');
+    field.style.cssText='width:100%;box-sizing:border-box;padding:8px 10px;border:1px solid #cbd5e1;border-radius:6px;font-size:16px;font-family:monospace;text-align:right;color:#0f172a;background:#fff;';
+    var res=document.createElement('div'); res.style.cssText='min-height:20px;text-align:right;font-family:monospace;font-size:14px;color:#0f3d9e;margin:4px 2px 8px;';
+    function fmt(v){ return String(Math.round(v*1e6)/1e6); }
+    function show(){ var v=calcEval(field.value); res.textContent=(field.value && v!==null) ? '= '+fmt(v) : ''; return v; }
+    function equals(){ var v=show(); if(v!==null){ field.value=fmt(v); show(); } }
+    var grid=document.createElement('div'); grid.style.cssText='display:grid;grid-template-columns:repeat(4,1fr);gap:6px;';
+    ['7','8','9','\u00f7','4','5','6','\u00d7','1','2','3','\u2212','0','.','(',')','C','\u232b','+','='].forEach(function(k){
+      var b=document.createElement('button'); b.type='button'; b.textContent=k;
+      b.style.cssText='padding:9px 0;border:1px solid #cbd5e1;border-radius:6px;font-size:15px;font-weight:600;cursor:pointer;'+(k==='='?'background:#0f3d9e;color:#fff;':'background:#fff;color:#0f172a;');
+      b.addEventListener('click', function(){
+        if(k==='C'){ field.value=''; } else if(k==='\u232b'){ field.value=field.value.slice(0,-1); } else if(k==='='){ equals(); return; } else { field.value+=k; }
+        show();
+      });
+      grid.appendChild(b);
+    });
+    field.addEventListener('input', show);
+    field.addEventListener('keydown', function(ev){ if(ev.key==='Enter'){ ev.preventDefault(); equals(); } });
+    var note=document.createElement('div'); note.style.cssText='font-size:11px;color:#64748b;margin-top:6px;'; note.textContent='Type or tap. Enter the rounded result in your answer.';
+    panel.appendChild(field); panel.appendChild(res); panel.appendChild(grid); panel.appendChild(note);
+    var btn=document.createElement('button'); btn.type='button'; btn.textContent='Calculator';
+    btn.style.cssText='padding:9px 16px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a;font-weight:600;font-size:14px;cursor:pointer;box-shadow:0 2px 10px rgba(0,0,0,.2);';
+    btn.addEventListener('click', function(){ var open=panel.style.display==='none'; panel.style.display=open?'':'none'; btn.textContent=open?'Hide calculator':'Calculator'; if(open){ try{ field.focus(); }catch(e){} } });
+    wrap.appendChild(panel); wrap.appendChild(btn);
+    document.body.appendChild(wrap); S.calc=wrap;
+  }
+  function hideCalculator(){ if(S.calc && S.calc.parentNode){ S.calc.parentNode.removeChild(S.calc); } S.calc=null; }
+
   function start(exam, user){
     S.exam = exam; S.user = user;
     window.__mnpUserId = user ? user.id : null;
@@ -189,6 +240,7 @@ var MNProctor = (function () {
     var label = (exam && exam.sessionLabel) ? exam.sessionLabel : 'exam';
     b.innerHTML='<span>\uD83D\uDD12 Proctored ' + label + ' in progress \u2014 stay in fullscreen; leaving this tab is recorded.</span><span id="mnpCount" style="color:#9b87e0;"></span>';
     document.body.appendChild(b); S.banner=b;
+    showCalculator();
 
     S.handlers.vis=function(){ if(document.hidden){ flag('left the exam tab / minimized'); } };
     // A raw window blur is a WEAK signal. It also fires while the page is still
@@ -424,6 +476,7 @@ var MNProctor = (function () {
   function stop(){
     if(!S.active){ return; }
     S.active=false;
+    hideCalculator();
     stopCamera();
     document.removeEventListener('visibilitychange', S.handlers.vis);
     window.removeEventListener('blur', S.handlers.blur);
