@@ -562,6 +562,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="mn-course-files.js?v=1" data-fam="im" data-client="sb"></script>
 <script src="mn-proctor.js?v=integ1"></script>
+<script src="mn-lms-export.js?v=lms1"></script>
 <script src="px-proctor.js?v=px9"></script>
 <script src="im-diagrams.js?v=grid1"></script>
 <script src="im-generators.js?v=ch2t1"></script>
@@ -3041,7 +3042,7 @@ function buildGradebook(host,c,weights,rows,gradedExams,examScore,asgScore,overr
   });
   var html='<div style="margin-bottom:14px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">'+
     '<div style="font-size:12.5px;color:var(--text-muted);max-width:620px;"><b>To date</b> is the number the <b>Letter</b> comes from: performance on everything whose deadline has passed, with work not done counted as 0, so every student is marked out of the same total. <b>Weighted</b> projects the whole course instead \u2014 work not yet due also counts as 0 there, so it stays low early in the term. <b>Assignments</b> are shown for reference; to fold them (or participation) into a student\u2019s final grade, use the <b>Override</b> column \u2014 an entered override becomes the Final grade, the Letter, and what the CSV exports.</div>'+
-    '<span id="ltiGbSlot"></span><button class="btn btn-ghost btn-sm" id="gsBtn">Grade scale</button> <button class="btn btn-ghost btn-sm" id="attImpBtn">Import attendance CSV</button> <button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button></div>'+
+    '<span id="ltiGbSlot"></span><button class="btn btn-ghost btn-sm" id="gsBtn">Grade scale</button> <button class="btn btn-ghost btn-sm" id="attImpBtn">Import attendance CSV</button> <button class="btn btn-ghost btn-sm" id="csvBtn">Export CSV</button><button class="btn btn-ghost btn-sm" onclick="MNLms.run()" title="Make a file Brightspace, Canvas, Blackboard or Moodle can import">Export for LMS</button></div>'+
     '<div style="font-size:12px;color:var(--text-subtle);margin:-6px 0 10px;">Click any score to type in a grade for that student. Edited cells are marked <span class="tag violet">edited</span>; removing the edit restores the computed score.</div>';
   // build dynamic exam column headers (one per published exam)
   var examCols=gradedExams.map(function(e){
@@ -3494,6 +3495,7 @@ function exportCSV(c,rows,examCols){
       p(g.reading),p(g.quizzes),p(g.arenas),(g.attendance===null||g.attendance===undefined?'':p(g.attendance)),p(g.assignments) ].concat(examVals).concat([ p(g.computed), p(g.duePct), ovr, p(g.finalPct), '"'+((g.letterBasis===null||g.letterBasis===undefined)?'\u2014':letterForPct(g.letterBasis*100, gscale))+'"' ]);
     lines.push(line.join(','));
   });
+  if(window.MNLms && MNLms.take(lines.join('\n'), 'gradebook-'+(c.join_code||'course'))){ return; }
   var blob=new Blob([lines.join('\n')],{type:'text/csv'});
   var url=URL.createObjectURL(blob);
   var a=document.createElement('a'); a.href=url; a.download='gradebook-'+(c.join_code||'course')+'.csv'; a.click();
