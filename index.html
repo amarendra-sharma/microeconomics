@@ -514,6 +514,7 @@
       <h1 class="page-title" id="myGradesTitle">My Grades</h1>
       <div class="page-sub">Your weighted grade across reading, quizzes, arenas, exams, and assignments — with full detail.</div>
       <div id="myGradesBody" style="margin-top:16px;"></div>
+      <div id="myIntegrityBody" style="margin-top:24px;"></div>
     </section>
 
     <!-- PROGRESS -->
@@ -560,7 +561,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="mn-course-files.js?v=1" data-fam="im" data-client="sb"></script>
-<script src="mn-proctor.js?v=calc1"></script>
+<script src="mn-proctor.js?v=integ1"></script>
 <script src="px-proctor.js?v=px9"></script>
 <script src="im-diagrams.js?v=grid1"></script>
 <script src="im-generators.js?v=ch2t1"></script>
@@ -1408,7 +1409,7 @@ function switchView(view){
     if(view==='mymaterials'){ loadMyMaterials(); }
     if(view==='myexams'){ loadMyExams(); }
     if(view==='myassignments'){ loadMyAssignments(); }
-    if(view==='mygrades'){ loadMyGrades(); }
+    if(view==='mygrades'){ loadMyGrades(); var _mi=$('myIntegrityBody'); if(_mi){ _mi.innerHTML='<div class="card" style="padding:14px 16px;"><h3 style="font-size:16px;margin:0 0 4px;">My integrity record</h3><div style="font-size:12.5px;color:var(--text-muted);margin-bottom:10px;">What the proctoring recorded on your quizzes and exams, your instructor\u2019s decision and comment, and a one-time appeal.</div><a class="btn btn-ghost btn-sm" href="px-review.html?view=student" target="_blank" rel="noopener">Open my integrity record</a><div id="myIntegrityLegacy" style="margin-top:12px;"></div></div>'; if(typeof MNProctor!=='undefined' && MNProctor.renderMyIntegrity){ MNProctor.renderMyIntegrity($('myIntegrityLegacy'), { hideIfEmpty:true }); } } }
     if(view==='practice'){ /* practice drill retired; use Take graded quiz */ }
     if(view==='practicebank'){ loadPracticeBank(); }
     return;

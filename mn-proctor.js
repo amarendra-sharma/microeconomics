@@ -521,6 +521,70 @@ var MNProctor = (function () {
     var p = String(table || TABLE || '').split('_')[0];
     return p === 'mn' ? 'eq' : p;
   }
+  // -- student: my integrity record (Dec 2026) ----------------------------------
+  // Lists the signed-in student's own proctored quizzes and exams: the flags that
+  // were recorded, the instructor's decision and comment, and a one-time appeal.
+  // Server: mn_proctor_my_records / mn_proctor_appeal_submit (security definer,
+  // own rows only).
+  var MNP_DEC = { cleared: ['Cleared', '#2ec27e'], warning: ['Warning', '#f5a623'], violation: ['Integrity violation', '#e5484d'], needs_review: ['Under review', '#7c5cff'] };
+  var MNP_APPEAL = { open: 'Appeal sent, awaiting your instructor', upheld: 'Appeal upheld', denied: 'Appeal not upheld' };
+  function mnpWhen(t){ if(!t){ return ''; } try{ var d=new Date(t); return isNaN(d.getTime()) ? String(t) : d.toLocaleString(); }catch(e){ return String(t); } }
+  function renderMyIntegrity(hostEl, opts){
+    opts = opts || {};
+    if(!hostEl || !SB || !SB.rpc){ return; }
+    var app = mnpReviewApp(opts.table);
+    hostEl.innerHTML = opts.hideIfEmpty ? '' : '<div style="opacity:.7;font-size:13px;">Loading your integrity record\u2026</div>';
+    SB.rpc('mn_proctor_my_records', { p_app: app }).then(function(res){
+      if(res && res.error){ if(!opts.hideIfEmpty){ hostEl.innerHTML = ''; } return; }
+      var rows = (res && res.data) ? res.data : [];
+      if(typeof rows === 'string'){ try{ rows = JSON.parse(rows); }catch(e){ rows = []; } }
+      if(opts.courseId){ rows = rows.filter(function(r){ return String(r.course_id) === String(opts.courseId); }); }
+      rows.sort(function(a,b){ return String(b.updated_at||'').localeCompare(String(a.updated_at||'')); });
+      var head = '<h3 style="font-size:16px;margin:0 0 4px;">My integrity record</h3>' +
+        '<div style="font-size:12.5px;opacity:.75;margin-bottom:10px;">What the proctoring recorded on your quizzes and exams, and your instructor\u2019s decision. A flag is a reason for review, not proof of wrongdoing. You can appeal a record once.</div>';
+      if(!rows.length){
+        hostEl.innerHTML = opts.hideIfEmpty ? '' : '<div style="border:1px solid rgba(128,128,128,.25);border-radius:10px;padding:14px;">' + head + '<div style="font-size:13px;opacity:.7;">No proctored quizzes or exams yet.</div></div>';
+        return;
+      }
+      var html = '<div style="border:1px solid rgba(128,128,128,.25);border-radius:10px;padding:14px;">' + head;
+      rows.forEach(function(r, i){
+        var rv = r.review || null, ap = r.appeal || null, flags = r.flags || [];
+        var pill = rv && MNP_DEC[rv.decision] ? '<span style="background:' + MNP_DEC[rv.decision][1] + ';color:#fff;border-radius:20px;padding:2px 10px;font-size:11px;font-weight:600;">' + MNP_DEC[rv.decision][0] + '</span>'
+          : '<span style="border:1px solid rgba(128,128,128,.4);border-radius:20px;padding:2px 10px;font-size:11px;">Not reviewed</span>';
+        html += '<div style="border-top:1px solid rgba(128,128,128,.2);padding:10px 0;">' +
+          '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;"><b style="font-size:14px;">' + esc(r.label || 'Proctored assessment') + '</b>' + pill + '</div>' +
+          '<div style="font-size:12px;opacity:.7;margin-top:2px;">' + esc(mnpWhen(r.updated_at)) + ' \u00b7 ' + (Number(r.violations)||0) + ' flag' + ((Number(r.violations)||0) === 1 ? '' : 's') + '</div>';
+        if(flags.length){
+          html += '<div style="margin-top:6px;">' + flags.map(function(f){ return '<div style="font-size:12px;opacity:.8;">' + esc(String(f.t||'').replace('T',' ').slice(0,19)) + ' \u2014 ' + esc(f.reason||'') + '</div>'; }).join('') + '</div>';
+        } else {
+          html += '<div style="font-size:12px;opacity:.6;margin-top:6px;">Nothing notable was recorded.</div>';
+        }
+        if(rv && rv.note){ html += '<div style="font-size:13px;margin-top:8px;"><b>Instructor\u2019s comment:</b> ' + esc(rv.note) + '</div>'; }
+        if(ap){
+          html += '<div style="font-size:13px;margin-top:8px;"><b>Your appeal</b> \u2014 ' + esc(MNP_APPEAL[ap.status] || ap.status) + '<div style="font-size:12.5px;opacity:.85;margin-top:2px;">' + esc(ap.message||'') + '</div>' +
+            (ap.response ? '<div style="font-size:12.5px;margin-top:4px;"><b>Instructor\u2019s answer:</b> ' + esc(ap.response) + '</div>' : '') + '</div>';
+        } else if((Number(r.violations)||0) > 0 || flags.length || (rv && (rv.decision === 'warning' || rv.decision === 'violation'))){
+          html += '<details style="margin-top:8px;"><summary style="font-size:12.5px;cursor:pointer;">Appeal this record</summary>' +
+            '<textarea data-mnpap="' + i + '" rows="3" maxlength="3000" placeholder="Explain what happened." style="width:100%;box-sizing:border-box;margin-top:6px;font:inherit;font-size:13px;padding:6px;border-radius:6px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;"></textarea>' +
+            '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;"><button type="button" data-mnpapsend="' + i + '" style="font-size:12px;padding:5px 12px;border-radius:6px;border:0;background:#3b6ef5;color:#fff;cursor:pointer;">Send appeal</button><span data-mnpapmsg="' + i + '" style="font-size:12px;opacity:.8;"></span></div></details>';
+        }
+        html += '</div>';
+      });
+      html += '</div>';
+      hostEl.innerHTML = html;
+      Array.prototype.forEach.call(hostEl.querySelectorAll('[data-mnpapsend]'), function(b){
+        b.addEventListener('click', function(){
+          var i = +b.getAttribute('data-mnpapsend'), r = rows[i];
+          var ta = hostEl.querySelector('[data-mnpap="' + i + '"]'), m = hostEl.querySelector('[data-mnpapmsg="' + i + '"]');
+          b.disabled = true; if(m){ m.textContent = 'Sending\u2026'; }
+          SB.rpc('mn_proctor_appeal_submit', { p_app: app, p_course: String(r.course_id), p_exam: String(r.exam_id), p_message: ta ? ta.value : '' }).then(function(x){
+            if(x && x.error){ b.disabled = false; if(m){ m.textContent = x.error.message || 'Could not send.'; } return; }
+            renderMyIntegrity(hostEl, opts);
+          }, function(e){ b.disabled = false; if(m){ m.textContent = (e && e.message) || 'Could not send.'; } });
+        });
+      });
+    }, function(){ if(!opts.hideIfEmpty){ hostEl.innerHTML = ''; } });
+  }
   function mnpReviewUI(hostEl, examId, rows, table){
     if(!SB || !SB.rpc || !rows || !rows.length){ return; }
     var app = mnpReviewApp(table);
@@ -528,6 +592,40 @@ var MNProctor = (function () {
     rows.forEach(function(r){ if(r.course_id){ courseByStu[r.student_id] = String(r.course_id); courses[String(r.course_id)] = true; } });
     var cids = Object.keys(courses);
     if(!cids.length){ return; }
+    // Appeals from students on this assessment, with a response box (Dec 2026).
+    cids.forEach(function(cid){
+      SB.rpc('mn_proctor_appeal_list', { p_app: app, p_course: cid, p_exam: String(examId) }).then(function(res){
+        if(!res || res.error || !res.data || !res.data.length){ return; }
+        res.data.forEach(function(a){
+          Array.prototype.forEach.call(hostEl.querySelectorAll('.mnpSnap'), function(w){
+            var parts = (w.getAttribute('data-snap') || '').split('/');
+            if(parts[parts.length - 1] !== a.student_id || w.parentNode.querySelector('.mnpAp')){ return; }
+            var box = document.createElement('div'); box.className = 'mnpAp';
+            box.style.cssText = 'margin-top:10px;border-top:1px solid rgba(128,128,128,.2);padding-top:8px;';
+            var stLbl = { open: 'Open', upheld: 'Upheld', denied: 'Not upheld' };
+            box.innerHTML = '<div style="font-size:12.5px;font-weight:600;">Student appeal <span style="font-weight:400;opacity:.75;">(' + esc(stLbl[a.status] || a.status) + ')</span></div>' +
+              '<div style="font-size:12.5px;margin:4px 0 6px;">' + esc(a.message || '') + '</div>' +
+              '<textarea class="mnpApResp" rows="2" maxlength="3000" placeholder="Your answer to the student (they see it in their integrity record)" style="width:100%;box-sizing:border-box;font:inherit;font-size:12.5px;padding:6px;border-radius:6px;border:1px solid rgba(128,128,128,.4);background:transparent;color:inherit;"></textarea>' +
+              '<div style="display:flex;gap:8px;align-items:center;margin-top:6px;flex-wrap:wrap;">' +
+                '<button type="button" data-st="upheld" style="font-size:12px;padding:5px 12px;border-radius:6px;border:0;background:#2ec27e;color:#fff;cursor:pointer;">Uphold appeal</button>' +
+                '<button type="button" data-st="denied" style="font-size:12px;padding:5px 12px;border-radius:6px;border:0;background:#e5484d;color:#fff;cursor:pointer;">Do not uphold</button>' +
+                '<span class="mnpApMsg" style="font-size:12px;opacity:.8;"></span></div>';
+            box.querySelector('.mnpApResp').value = a.response || '';
+            w.parentNode.appendChild(box);
+            Array.prototype.forEach.call(box.querySelectorAll('[data-st]'), function(btn){
+              btn.addEventListener('click', function(){
+                var m = box.querySelector('.mnpApMsg'); m.textContent = 'Saving\u2026';
+                SB.rpc('mn_proctor_appeal_respond', { p_app: app, p_course: cid, p_exam: String(examId), p_student: a.student_id,
+                  p_status: btn.getAttribute('data-st'), p_response: box.querySelector('.mnpApResp').value }).then(function(x){
+                  if(x && x.error){ m.textContent = x.error.message || 'Could not save.'; return; }
+                  m.textContent = 'Saved. The student sees your answer in their integrity record.';
+                }, function(){ m.textContent = 'Could not save.'; });
+              });
+            });
+          });
+        });
+      }, function(){});
+    });
     var DEC = [['cleared','Cleared: no concern'],['warning','Warning'],['violation','Integrity violation'],['needs_review','Needs further review']];
     var DECLBL = {}; DEC.forEach(function(d){ DECLBL[d[0]] = d[1]; });
     var lists = cids.map(function(cid){
@@ -678,6 +776,7 @@ var MNProctor = (function () {
     persist: persist,
     isActive: isActive,
     renderIntegrityLog: renderIntegrityLog,
+    renderMyIntegrity: renderMyIntegrity,
     clearLog: clearLog
   };
 })();
