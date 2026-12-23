@@ -312,6 +312,15 @@ var MNProctor = (function () {
       if(reason && reason.indexOf('voice')===0){ recordClip(reason); }
       else { snapshot(reason); }
     }
+    // "No face" alone never ends an exam: face detection misfires with lighting
+    // and camera angle. It stays in the integrity log for the instructor.
+    if(reason==='no face detected'){
+      if(!S.lastFaceToast || (now - S.lastFaceToast) > 30000){
+        S.lastFaceToast=now;
+        toast('Please keep your face in view of the camera. This is recorded for your instructor; it will not submit your exam.');
+      }
+      return;
+    }
     // One real action can fire blur AND visibilitychange a few seconds apart.
     // A 1.2s window was too tight and charged students twice for one incident.
     if(S.lastFlagAt && (now - S.lastFlagAt) < 6000){ return; }
