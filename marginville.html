@@ -1,0 +1,1276 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Marginville — Introduction to Microeconomics</title>
+<meta name="claude:search" content="A 3D city-building simulation game for an introductory microeconomics course. The player zones land, sets taxes and prices, and runs a town whose rents, wages and shop prices come from live supply and demand curves. Ten missions, market forecasts and council decisions teach the ideas, with a how-to-play guide, practice, graded runs and class standings. It looks like a small low-poly town on a riverbank with blue street-sign panels.">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;700;900&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--sign:#0f3d9e;--sign2:#0a2c75;--paper:#ffffff;--ink:#14213d;--soft:#4d5a75;--line:#d5dceb;--wash:#eef3fb;--sun:#ffc531;--good:#13733f;--bad:#b3261e;--sky:#bfe2f0}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:var(--sky);color:var(--ink);font:16px/1.45 Overpass,"Highway Gothic","Trebuchet MS",sans-serif;font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible,a:focus-visible,#world:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+h2,h3,p,ul{margin:0;padding:0}h2{font-weight:900;line-height:1.08;letter-spacing:-.01em}
+.btn{min-height:44px;padding:9px 18px 7px;border:0;border-radius:8px;background:var(--sign);color:#fff;font-weight:700}.btn:hover{background:var(--sign2)}
+.btn.line{background:#fff;color:var(--sign);box-shadow:inset 0 0 0 2px var(--sign)}.btn.line:hover{background:var(--wash)}.btn:disabled{opacity:.45;cursor:default}
+[hidden]{display:none!important}.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+#world{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none;outline-offset:-4px}
+#bar{position:fixed;z-index:5;top:10px;left:10px;right:10px;display:flex;align-items:stretch;gap:6px 18px;background:var(--sign);color:#fff;border-radius:12px;padding:9px 16px;box-shadow:inset 0 0 0 3px var(--sign),inset 0 0 0 5px #fff,0 6px 18px #0a2c7540}
+#bar .name{font-weight:900;font-size:22px;line-height:1;align-self:center;padding-top:4px}
+#bar .date{align-self:center;font-size:14px;padding-top:3px;white-space:nowrap;min-width:84px}
+#speed{display:flex;gap:3px;align-self:center}
+#speed button,#bar .ico{min-width:40px;height:40px;border:0;border-radius:7px;background:#ffffff1f;color:#fff;font-weight:700;padding:3px 8px 0;font-size:14px}
+#speed button[aria-pressed=true]{background:var(--sun);color:var(--ink)}
+.stats{display:flex;gap:6px 22px;margin-left:auto;align-items:center}
+.stat{line-height:1.05;text-align:right}.stat b{display:block;font-size:19px;font-weight:900;padding-top:3px}.stat span{font-size:13px;color:#dfe8ff;white-space:nowrap}
+.stat b.bad{color:#ffd0c9}
+#panel{position:fixed;z-index:4;top:86px;right:10px;bottom:128px;width:346px;background:var(--paper);border-radius:12px;display:flex;flex-direction:column;box-shadow:0 6px 18px #0a2c7530;overflow:hidden}
+#tabs{display:flex;background:var(--wash);flex:none}
+#tabs button{flex:1;min-height:46px;border:0;background:none;font-weight:700;font-size:14px;color:var(--soft);padding:5px 2px 0;border-bottom:4px solid transparent}
+#tabs button[aria-selected=true]{color:var(--sign);background:var(--paper);border-bottom-color:var(--sun)}
+#page{overflow-y:auto;padding:16px 18px 22px;flex:1;overscroll-behavior:contain}
+#page h2{font-size:25px;margin:2px 0 8px}#page h3{font-size:16px;font-weight:700;margin:18px 0 6px}#page p{font-size:15px;margin-bottom:10px}
+.topic{font-size:14px;color:var(--soft);font-weight:600}
+.goal{display:grid;grid-template-columns:24px 1fr auto;gap:8px;padding:9px 0 7px;border-top:1px solid var(--line);font-size:15px;line-height:1.3}
+.goal i{width:18px;height:18px;border-radius:50%;border:2px solid #8b97b0;margin-top:1px}.goal.ok i{border-color:var(--good);background:var(--good) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 14 14'%3E%3Cpath d='M3 7.5l2.6 2.5L11 4.5' fill='none' stroke='%23fff' stroke-width='2'/%3E%3C/svg%3E")}
+.goal b{font-weight:700;color:var(--soft);white-space:nowrap}.goal.ok b{color:var(--good)}
+.tip{background:#fff5d6;border-radius:8px;padding:10px 12px 8px;font-size:14.5px;margin-top:12px}
+.seg{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}.seg button{border:0;background:var(--wash);border-radius:7px;min-height:38px;padding:5px 11px 2px;font-weight:600;font-size:14px}.seg button[aria-pressed=true]{background:var(--sign);color:#fff}
+.g{width:100%;display:block}.g text{font:600 12px Overpass,sans-serif;fill:var(--ink)}
+.row{display:flex;justify-content:space-between;gap:12px;font-size:15px;padding:6px 0 4px;border-top:1px solid var(--line)}.row b{font-weight:700;white-space:nowrap}.row.sum{border-top:2px solid var(--ink);font-weight:700}
+.pol{border-top:1px solid var(--line);padding:12px 0 10px}.pol .top{display:flex;justify-content:space-between;align-items:center;font-weight:700;gap:8px}.pol p{font-size:14px!important;color:var(--soft);margin:2px 0 4px!important;line-height:1.35}
+.pol input[type=range]{width:100%;height:34px;accent-color:var(--sign);margin:0}.pol label.sw{display:inline-flex;gap:8px;align-items:center;font-weight:600;min-height:36px;font-size:15px}.pol input[type=checkbox]{width:20px;height:20px;accent-color:var(--sign)}.pol.off{color:var(--soft)}
+#tools{position:fixed;z-index:4;left:10px;right:10px;bottom:10px;height:108px;display:flex;gap:4px;background:var(--paper);border-radius:12px;padding:6px;overflow-x:auto;box-shadow:0 6px 18px #0a2c7530;scrollbar-width:thin}
+#tools button{flex:1 0 78px;max-width:120px;border:0;border-radius:8px;background:none;padding:2px 2px 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;font-size:13.5px;font-weight:700;line-height:1.15;position:relative}
+#tools button:hover{background:var(--wash)}#tools button[aria-pressed=true]{background:var(--sign);color:#fff}
+#tools img,#tools svg{height:50px;width:66px;object-fit:contain;flex:none}#tools small{font-size:13px;font-weight:600;opacity:.8;padding-bottom:4px}
+#tools .want{position:absolute;top:3px;right:5px;background:var(--sun);color:var(--ink);border-radius:5px;font-size:13px;padding:2px 5px 0;font-weight:700}#tools .want.no{background:#ffd9d4}
+#side{position:fixed;z-index:3;left:10px;top:86px;display:flex;flex-direction:column;gap:5px}
+#side button{min-width:44px;height:44px;border:0;border-radius:9px;background:var(--paper);font-weight:700;font-size:14px;padding:4px 11px 0;box-shadow:0 3px 10px #0a2c7526;text-align:left}#side button:hover{background:var(--wash)}#side button[aria-pressed=true]{background:var(--sun)}
+#side div{display:flex;gap:5px}#side div button{text-align:center;font-size:20px}
+#desk{position:fixed;z-index:3;left:10px;bottom:128px;max-width:min(520px,calc(100vw - 386px));background:var(--ink);color:#fff;border-radius:9px;padding:9px 14px 7px;font-size:15px;line-height:1.35}
+#desk b{color:var(--sun)}
+#hover{position:fixed;z-index:6;pointer-events:none;background:var(--paper);border-radius:8px;padding:7px 11px 5px;font-size:14px;line-height:1.3;max-width:240px;box-shadow:0 4px 12px #0a2c7540}#hover b{display:block}#hover .bad{color:var(--bad)}
+#shade{position:fixed;inset:0;z-index:10;display:grid;place-items:center;padding:14px;background:#0a2c7566;overflow:auto}
+#modal{background:var(--paper);border-radius:16px;width:min(560px,100%);max-height:calc(100dvh - 28px);overflow:auto;padding:26px 28px 24px;box-shadow:0 20px 60px #0a2c7580}
+#modal h2{font-size:31px;margin:4px 0 10px}#modal p{margin-bottom:12px;max-width:62ch}
+.opts{display:grid;gap:8px;margin:14px 0}.opts button{text-align:left;min-height:48px;border:2px solid var(--line);background:#fff;border-radius:10px;padding:10px 14px 8px;font-weight:600;line-height:1.3}.opts button:hover:enabled{border-color:var(--sign);background:var(--wash)}.opts button:disabled{cursor:default;color:var(--ink)}
+.opts .yes{border-color:var(--good);background:#e6f5ec}.opts .no{border-color:var(--bad);background:#fdeceb}
+.verdict{font-weight:700;font-size:18px}.verdict.y{color:var(--good)}.verdict.n{color:var(--bad)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#title{position:fixed;inset:0;z-index:9;pointer-events:none;display:flex;flex-direction:column;justify-content:space-between;align-items:flex-start;padding:clamp(18px,4vw,48px)}
+#title>*{pointer-events:auto}
+#title .sign{background:var(--sign);color:#fff;border-radius:18px;padding:22px 34px 14px;box-shadow:inset 0 0 0 5px var(--sign),inset 0 0 0 9px #fff,0 14px 40px #0a2c7550}
+#title h1{margin:0;font-weight:900;font-size:clamp(44px,9vw,92px);line-height:.95;letter-spacing:-.025em}#title .sign p{font-weight:600;font-size:clamp(15px,2vw,19px);padding-top:4px}
+#title .go{background:var(--paper);border-radius:14px;padding:18px 20px;max-width:520px;box-shadow:0 10px 30px #0a2c7540}#title .go p{margin-bottom:14px}
+#title .acts{margin-top:0}
+.playing #title,body:not(.playing) .hud{display:none!important}
+#open{display:none}#tmsg{font-weight:600;color:var(--sign)}#tmsg:empty{display:none}#starts a{display:inline-flex;align-items:center;text-decoration:none}
+.qtop{display:flex;justify-content:space-between;gap:12px}.tleft{font-weight:700;background:var(--wash);border-radius:7px;padding:4px 10px 1px}.tleft.low{background:#ffd9d4;color:var(--bad)}
+#modal{user-select:none;-webkit-user-select:none}#sea{width:100%;display:block;border-radius:10px;margin-bottom:10px;cursor:crosshair}
+.guide ol{margin:0 0 12px;padding-left:22px}.guide li{margin-bottom:7px}.rules{margin:0 0 14px;padding-left:20px}.rules li{margin-bottom:7px}.guide .g{max-width:400px;margin:auto}
+.pics{display:flex;gap:10px;background:var(--wash);border-radius:10px;padding:10px;justify-content:space-around}.pics span{text-align:center;font-size:14px;font-weight:600}.pics img{display:block;width:104px;height:78px;object-fit:contain;margin:auto}
+.agree{display:flex;gap:10px;align-items:center;font-weight:700;min-height:44px}.agree input{width:22px;height:22px;accent-color:var(--sign)}
+.board{width:100%;border-collapse:collapse;font-size:15px}.board th{text-align:left;color:var(--soft);font-weight:600;padding:5px 8px}.board td{padding:7px 8px 5px;border-top:1px solid var(--line)}.board td:last-child,.board th:last-child{text-align:right;font-weight:700}.board .me{background:#fff5d6;font-weight:700}
+.proctored #bar{top:40px}.proctored #panel,.proctored #side{top:116px}
+@media(max-width:1080px){.stat.x{display:none}#bar{gap:6px 12px}#panel{width:316px}#desk{max-width:calc(100vw - 350px)}}
+@media(max-width:820px){
+#bar{flex-wrap:wrap;padding:8px 12px;top:6px;left:6px;right:6px}#bar .name{display:none}.stats{width:100%;justify-content:space-between;margin:0;gap:8px}.stat{text-align:left}.stat b{font-size:16px}#bar .date{margin-right:auto}
+#side{top:118px;left:6px}.proctored #bar{top:46px}.proctored #side,.proctored #open{top:158px}#side button{font-size:13px}#open{display:block;position:fixed;z-index:4;right:6px;top:118px}
+#panel{left:6px;right:6px;width:auto;top:auto;bottom:118px;height:56dvh;display:none}#panel.show{display:flex;z-index:7}
+#tools{left:6px;right:6px;bottom:6px;height:104px}#tools button{flex-basis:72px}
+#desk{left:6px;right:6px;bottom:116px;max-width:none;font-size:14px}#modal{padding:20px 18px}#modal h2{font-size:26px}}
+</style>
+<canvas id="world" tabindex="0" aria-label="City map. Arrow keys move the cursor, Enter uses the selected tool, number keys pick a tool, space pauses."></canvas>
+
+<div id="title">
+  <div class="sign"><h1>Marginville</h1><p>Build a city that runs on microeconomics</p></div>
+  <div class="go">
+    <p>You are the mayor. Rents, wages and prices come from supply and demand, and people respond to every choice you make.</p>
+    <p id="tmsg" role="status"></p>
+    <div class="acts" id="starts"></div>
+  </div>
+</div>
+
+<header id="bar" class="hud">
+  <div class="name">Marginville</div>
+  <div class="date" id="date"></div>
+  <div id="speed" role="group" aria-label="Game speed"></div>
+  <div class="stats">
+    <div class="stat"><span id="netl">City cash</span><b id="cash"></b></div>
+    <div class="stat"><span>Households</span><b id="hh"></b></div>
+    <div class="stat"><span>Rent</span><b id="rent"></b></div>
+    <div class="stat x"><span>Total surplus</span><b id="ss"></b></div>
+    <div class="stat"><span>Approval</span><b id="app"></b></div>
+    <div class="stat"><span id="scl">City score</span><b id="score"></b></div>
+  </div>
+</header>
+
+<div id="side" class="hud">
+  <button data-v="land" aria-pressed="false">Land value</button>
+  <button data-v="smoke" aria-pressed="false">Smoke</button>
+  <button id="undo">Undo</button>
+  <button id="snd" aria-pressed="false">Sound</button>
+  <div><button id="rl" aria-label="Rotate left">&#8634;</button><button id="rr" aria-label="Rotate right">&#8635;</button></div>
+  <div><button id="zi" aria-label="Zoom in">+</button><button id="zo" aria-label="Zoom out">&minus;</button></div>
+</div>
+<button id="open" class="btn hud">City plan</button>
+
+<aside id="panel" class="hud" aria-label="City plan">
+  <div id="tabs" role="tablist"></div>
+  <div id="page" role="tabpanel" tabindex="0"></div>
+</aside>
+<div id="desk" class="hud" role="status"></div>
+<nav id="tools" class="hud" aria-label="Building tools"></nav>
+<div id="hover" hidden></div>
+<div id="shade" hidden><div id="modal" role="dialog" aria-modal="true" aria-labelledby="mt" tabindex="-1"></div></div>
+<div id="live" class="sr" aria-live="polite"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+function money(v) { v = Math.round(v); return (v < 0 ? "\u2212$" : "$") + Math.abs(v).toLocaleString("en-US"); }
+/* ============================ ECONOMY ENGINE ============================
+   Pure logic, no drawing. Every price in the city is solved from a linear
+   supply curve and a linear demand curve, so the graphs in the panel are the
+   same equations that run the game. One tick is one month. */
+var ENGINE = (function () {
+  "use strict";
+  var BANK = [17.2, 17.8, 18.32, 18.7, 18.89, 18.86, 18.61, 18.19, 17.64, 17.03, 16.45, 15.96, 15.63, 15.5, 15.59, 15.89, 16.35, 16.92, 17.53, 18.1, 18.55, 18.83, 18.9, 18.75];
+  var N = 24, GATE = { x: 0, y: 12 };
+  var RENT0 = 800, WAGE0 = 3000, SHOP0 = 60, POWER0 = 80, DAMAGE = 40, MAC_MAX = 80, MAIL = 110;
+  var LRAC_HOME = 760, LRAC_SHOP = 58, EXPORT0 = 100;
+
+  var KIND = {
+    road:    { name: "Road", cost: 250, upkeep: 15, hint: "Carries 8 trips a month per tile. Everything must touch a road that reaches the highway. Over water it becomes a bridge and costs four times as much." },
+    res:     { name: "Homes", cost: 1000, upkeep: 0, hint: "Zone land for housing. Developers build when rent covers their cost of about $760." },
+    com:     { name: "Shops", cost: 1000, upkeep: 0, hint: "Zone land for shops. They open when a basket sells for more than about $58." },
+    ind:     { name: "Factories", cost: 1000, upkeep: 0, hint: "Zone land for industry. Factories sell at a world price, hire many workers and pollute nearby land." },
+    park:    { name: "Park", cost: 4000, upkeep: 180, hint: "A public good. Nobody can be charged at the gate, so the city pays. Raises nearby land value." },
+    school:  { name: "School", cost: 18000, upkeep: 1500, hint: "Serves 160 households and makes the whole city more attractive." },
+    clinic:  { name: "Clinic", cost: 15000, upkeep: 1300, hint: "Serves 160 households and makes the whole city more attractive." },
+    coal:    { name: "Coal plant", cost: 14000, upkeep: 2600, hint: "120 units of power. High fixed cost, $30 per unit to run, and it pollutes." },
+    wind:    { name: "Wind farm", cost: 9000, upkeep: 1100, hint: "40 units of power. No running cost and no pollution, but less power per dollar." },
+    transit: { name: "Bus depot", cost: 9000, upkeep: 900, hint: "Takes 90 trips a month off the roads." }
+  };
+  var CAP = {
+    res: [0, 6, 15, 32], comJobs: [0, 5, 12, 24], goods: [0, 14, 32, 66], indJobs: [0, 9, 18, 32], ton: [0, 5, 9, 14]
+  };
+
+  function clamp(v, a, b) { return v < a ? a : (v > b ? b : v); }
+  function rngFrom(seed) {
+    var s = seed >>> 0;
+    var f = function () { s = (s + 0x6D2B79F5) >>> 0; var t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    f.get = function () { return s; }; f.set = function (v) { s = v >>> 0; };
+    return f;
+  }
+
+  function create(seed) {
+    var rnd = rngFrom(seed || 7), x, y, tiles = [];
+    for (y = 0; y < N; y++) {
+      for (x = 0; x < N; x++) {
+        var bank = BANK[y];
+        var wet = x >= bank && x < bank + 2.6;
+        tiles.push({ k: wet ? "water" : "", lv: 0, tree: !wet && rnd() < (x > bank ? 0.42 : 0.13), age: 0, bridge: false, v: Math.floor(rnd() * 1000) });
+      }
+    }
+    for (x = 0; x < 3; x++) { tiles[GATE.y * N + x] = { k: "road", lv: 1, tree: false, age: 0, bridge: false, v: 0 }; }
+    var G = {
+      seed: seed, rs: rnd.get(), t: tiles, month: 0, cash: 80000, A: 26,
+      pol: { ptax: 60, capOn: false, cap: 700, stax: 0, etax: 0, toll: 0, minOn: false, min: 3300, power: 70 },
+      monopoly: false, monopolyEnds: 0, bonds: [], shocks: [], extras: [], approval: 60, happyShift: 0, hist: [], m: null, congest: 0
+    };
+    solve(G);
+    return G;
+  }
+  function at(G, x, y) { return (x < 0 || y < 0 || x >= N || y >= N) ? null : G.t[y * N + x]; }
+  function nbr(i) {
+    var x = i % N, y = (i - x) / N, o = [];
+    if (x > 0) { o.push(i - 1); } if (x < N - 1) { o.push(i + 1); } if (y > 0) { o.push(i - N); } if (y < N - 1) { o.push(i + N); }
+    return o;
+  }
+  function network(G) {
+    var on = {}, q = [GATE.y * N + GATE.x], i, n, j;
+    if (G.t[q[0]].k !== "road") { return on; }
+    on[q[0]] = 1;
+    while (q.length) { i = q.pop(); n = nbr(i); for (j = 0; j < n.length; j++) { if (!on[n[j]] && G.t[n[j]].k === "road") { on[n[j]] = 1; q.push(n[j]); } } }
+    return on;
+  }
+  function touches(on, i) { var n = nbr(i), j; for (j = 0; j < n.length; j++) { if (on[n[j]]) { return true; } } return false; }
+
+  function canPlace(G, kind, i) {
+    var t = G.t[i];
+    if (!t) { return "Off the map"; }
+    if (kind === "bulldoze") {
+      if (i === GATE.y * N + GATE.x) { return "The highway link stays"; }
+      if ((!t.k || t.k === "water") && !t.tree) { return "Nothing to clear"; }
+      return "";
+    }
+    if (t.k === "water") { if (kind !== "road") { return "Only roads can cross water"; } }
+    else if (t.k) { return t.k === kind ? "Already here" : "Clear this tile first"; }
+    if (G.cash < priceOf(G, kind, i)) { return "Not enough cash"; }
+    return "";
+  }
+  function priceOf(G, kind, i) {
+    if (kind === "bulldoze") { return G.cash < 50 ? 0 : 50; }
+    return KIND[kind].cost * (kind === "road" && G.t[i] && G.t[i].k === "water" ? 4 : 1);
+  }
+  function place(G, kind, i, quiet) {
+    var why = canPlace(G, kind, i), t = G.t[i];
+    if (why) { return why; }
+    G.cash -= priceOf(G, kind, i);
+    if (kind === "bulldoze") {
+      t.k = t.bridge ? "water" : ""; t.bridge = false; t.lv = 0; t.tree = false; t.age = 0;
+    } else {
+      if (t.k === "water") { t.bridge = true; }
+      t.k = kind; t.tree = false; t.age = 0; t.lv = (kind === "res" || kind === "com" || kind === "ind") ? 0 : 1;
+    }
+    if (!quiet) { solve(G); }
+    return "";
+  }
+
+  function mult(G, key, skip) {
+    var m = 1, i;
+    for (i = 0; i < G.shocks.length; i++) { if (G.shocks[i] !== skip && G.shocks[i].mul[key]) { m *= G.shocks[i].mul[key]; } }
+    return m;
+  }
+
+  /* ---------- the four markets. Each returns its curves with its result ---------- */
+  function housing(A, H, tax, cap) {
+    /* demand Q = A(2 - P/800); supply Q = H(0.5 + (P - tax)/1600) */
+    var bd = A / RENT0, bs = H / (2 * RENT0);
+    var free = clamp((2 * A - 0.5 * H + bs * tax) / Math.max(bd + bs, 1e-6), 0, 2 * RENT0);
+    var P = cap && cap < free ? cap : free;
+    var qd = Math.max(0, A * (2 - P / RENT0)), qs = Math.max(0, H * (0.5 + (P - tax) / (2 * RENT0)));
+    var Q = Math.min(qd, qs);
+    var noTax = clamp((2 * A - 0.5 * H) / Math.max(bd + bs, 1e-6), 0, 2 * RENT0), Q0 = Math.max(0, Math.min(A * (2 - noTax / RENT0), H * (0.5 + noTax / (2 * RENT0))));
+    if (H <= 0) { P = 2 * RENT0; free = P; Q = 0; Q0 = 0; qs = 0; qd = 0; }
+    function pd(q) { return RENT0 * (2 - q / Math.max(A, 1e-6)); }
+    function ps(q) { return Math.max(0, 2 * RENT0 * (q / Math.max(H, 1e-6) - 0.5)); }
+    var dwl = H > 0 ? tri(pd, ps, Q, Q0) : 0;
+    var cs = H > 0 ? (pd(0) + pd(Q)) / 2 * Q - P * Q : 0;
+    var net = P - tax, psv = H > 0 ? net * Q - area0(ps, Q) : 0;
+    return { A: A, H: H, P: P, net: net, free: free, Q: Q, qd: qd, qs: qs, shortage: Math.max(0, qd - qs), tax: tax, rev: tax * Q, dwl: dwl, cs: cs, ps: psv, pd: pd, sup: ps, P0: noTax, Q0: Q0, binding: !!(cap && cap < free) };
+  }
+  function area0(f, q) { var s = 0, i, n = 24; for (i = 0; i < n; i++) { s += f(q * (i + 0.5) / n) * q / n; } return s; }
+  function tri(pd, ps, a, b) { var s = 0, i, n = 24; if (b <= a) { return 0; } for (i = 0; i < n; i++) { var q = a + (b - a) * (i + 0.5) / n; s += Math.max(0, pd(q) - ps(q)) * (b - a) / n; } return s; }
+
+  function shops(B, K, tax, mono) {
+    /* demand Q = B(2 - P/60); supply Q = K(0.25 + 0.75(P - tax)/60); mail order caps the price at $110 */
+    B = Math.max(B, 1e-6);
+    function pd(q) { return SHOP0 * (2 - q / B); }
+    function sup(q) { return Math.max(0, SHOP0 * (q / Math.max(K, 1e-6) - 0.25) / 0.75); }
+    var P, Q, Pc, Qc;
+    if (K <= 0) { return { B: B, K: 0, P: MAIL, net: 0, Q: 0, rev: 0, tax: tax, cs: 0, ps: 0, dwl: 0, pd: pd, sup: sup, Pc: MAIL, Qc: 0, mail: true, mono: false }; }
+    function comp(t) { return clamp((2 * B - 0.25 * K + 0.75 * K * t / SHOP0) / (B / SHOP0 + 0.75 * K / SHOP0), 0, MAIL); }
+    Pc = comp(0); Qc = Math.min(B * (2 - Pc / SHOP0), K * (0.25 + 0.75 * Pc / SHOP0));
+    if (mono) {
+      Q = (2 * SHOP0 - tax + SHOP0 / 3) / (2 * SHOP0 / B + SHOP0 / (0.75 * K));
+      P = pd(Q); if (P > MAIL) { P = MAIL; Q = B * (2 - P / SHOP0); }
+    } else {
+      P = comp(tax); Q = Math.max(0, Math.min(B * (2 - P / SHOP0), K * (0.25 + 0.75 * (P - tax) / SHOP0)));
+    }
+    return { B: B, K: K, P: P, net: P - tax, Q: Q, rev: tax * Q, tax: tax, cs: (pd(0) + pd(Q)) / 2 * Q - P * Q, ps: (P - tax) * Q - area0(sup, Q), dwl: tri(pd, sup, Q, Qc), pd: pd, sup: sup, Pc: Pc, Qc: Qc, mail: P >= MAIL - 0.01, mono: mono };
+  }
+
+  function labour(W, J, floor) {
+    /* supply L = W(0.4 + 0.6w/3000); demand L = J(1.8 - 0.8w/3000) */
+    W = Math.max(W, 1e-6);
+    var x = clamp((1.8 * J - 0.4 * W) / (0.6 * W + 0.8 * Math.max(J, 1e-6)), 0.35, 2);
+    var f = floor ? floor / WAGE0 : 0, bind = f > x, xx = bind ? f : x;
+    var ls = W * (0.4 + 0.6 * xx), ld = Math.max(0, J * (1.8 - 0.8 * xx)), L = Math.min(ls, ld), L0 = Math.min(W * (0.4 + 0.6 * x), Math.max(0, J * (1.8 - 0.8 * x)));
+    function pd(q) { return WAGE0 * (1.8 - q / Math.max(J, 1e-6)) / 0.8; }
+    function sup(q) { return Math.max(0, WAGE0 * (q / W - 0.4) / 0.6); }
+    return { W: W, J: J, w: xx * WAGE0, free: x * WAGE0, L: L, ls: ls, ld: ld, unemp: Math.max(0, ls - ld), rate: ls > 0 ? Math.max(0, ls - ld) / ls : 0, L0: L0, binding: bind, pd: pd, sup: sup, dwl: J > 0 ? tri(pd, sup, L, L0) : 0 };
+  }
+
+  function power(M, cap, p, coal) {
+    /* demand E = M(1.5 - 0.5p/80): unit elastic at $120, zero at $240 */
+    var e = Math.max(0, M * (1.5 - 0.5 * p / POWER0)), sold = Math.min(e, cap), fromCoal = Math.max(0, sold - (cap - coal * 120));
+    var r = p / POWER0;
+    return { M: M, cap: cap, p: p, want: e, sold: sold, black: e > 0 ? (e - sold) / e : 0, rev: p * sold, fuel: 30 * fromCoal, coalUnits: fromCoal, el: e > 0 ? 0.5 * r / (1.5 - 0.5 * r) : 99, best: M * 0.75 * 120 };
+  }
+
+  function solve(G) {
+    var on = network(G), i, k, t, c = { res: 0, com: 0, ind: 0, coal: 0, wind: 0, park: 0, school: 0, clinic: 0, transit: 0, road: 0 };
+    var H = 0, jobs = 30, K = 0, tons = 0, ij = 0, src = [], p = G.pol;
+    var ab = clamp(p.etax / MAC_MAX, 0, 0.9);
+    for (i = 0; i < G.t.length; i++) {
+      t = G.t[i]; k = t.k; t.on = k === "road" ? !!on[i] : (k && k !== "water" ? touches(on, i) : false);
+      if (!k || k === "water" || !t.on) { continue; }
+      c[k] += 1;
+      if (k === "res") { H += CAP.res[t.lv]; }
+      if (k === "com") { K += CAP.goods[t.lv]; jobs += CAP.comJobs[t.lv]; }
+      if (k === "ind" && t.lv) { ij += CAP.indJobs[t.lv]; jobs += CAP.indJobs[t.lv]; tons += CAP.ton[t.lv]; src.push([i, CAP.ton[t.lv]]); }
+      if (k === "coal") { src.push([i, 14]); }
+    }
+    /* homes */
+    var A = G.A * mult(G, "homeD"), h = housing(A, H * mult(G, "homeS"), p.ptax, p.capOn ? p.cap : 0);
+    var work = labour(h.Q * mult(G, "workS"), jobs * mult(G, "workD"), p.minOn ? p.min : 0);
+    var income = 0.45 + 0.55 * work.w / WAGE0 * (1 - work.rate);
+    var s = shops(h.Q * 1.3 * income * mult(G, "shopD"), K * mult(G, "shopS"), p.stax, G.monopoly);
+    var pw = power(h.Q + jobs * 0.5, c.coal * 120 + c.wind * 40, p.power, c.coal);
+    tons += 0.13 * pw.coalUnits;
+    var emitted = tons * (1 - ab), abateCost = tons * MAC_MAX * ab * ab / 2, damage = emitted * DAMAGE;
+    /* roads: a common resource */
+    var trips0 = work.L * 1.0 + s.Q * 0.15, trips = Math.max(0, trips0 * (1 - 0.06 * p.toll) - c.transit * 90), room = Math.max(1, c.road * 8);
+    var ratio = trips / room, delay = trips * 14 * Math.max(0, ratio - 0.7);
+    /* pollution and land value by tile */
+    var smoke = [], land = [], x, y, a, dx, dy, d, park, v, spill = 0, homes = 0;
+    var schoolShare = clamp(c.school * 160 / Math.max(h.Q, 1), 0, 1), clinicShare = clamp(c.clinic * 160 / Math.max(h.Q, 1), 0, 1);
+    for (i = 0; i < G.t.length; i++) {
+      x = i % N; y = (i - x) / N; v = 0;
+      for (a = 0; a < src.length; a++) { dx = src[a][0] % N - x; dy = Math.floor(src[a][0] / N) - y; d = dx * dx + dy * dy; if (d < 26) { v += src[a][1] * (1 - ab) * (1 - d / 26) / 16; } }
+      smoke[i] = clamp(v, 0, 1); land[i] = 0.42 - smoke[i] * 0.5 + 0.1 * schoolShare + 0.08 * clinicShare;
+    }
+    for (i = 0; i < G.t.length; i++) {
+      t = G.t[i];
+      if (t.k === "park" && t.on) { spread(land, i, 3.6, 0.2); }
+      if (t.k === "com" && t.on && t.lv) { spread(land, i, 2.9, 0.05); }
+      if (t.k === "water" || t.bridge) { spread(land, i, 1.5, 0.05); }
+    }
+    park = 0;
+    for (i = 0; i < G.t.length; i++) { land[i] = clamp(land[i], 0, 1); t = G.t[i]; if (t.k === "res" && t.lv) { v = CAP.res[t.lv]; homes += v; spill += smoke[i] * v; park += clamp((land[i] - 0.45) * 2, 0, 0.5) * v; } }
+    spill = homes ? spill / homes : 0; park = homes ? park / homes : 0;
+    var jam = clamp(ratio - 0.7, 0, 1.2);
+    var amen = clamp(0.96 - 0.0003 * (p.ptax - 60) + 0.12 * schoolShare + 0.09 * clinicShare + 0.35 * park - 0.45 * spill - 0.22 * jam - 0.5 * pw.black - 0.25 * work.rate - 0.006 * p.toll - 0.0006 * (p.power - 70), 0.45, 1.35);
+    var up = 0; for (k in c) { if (KIND[k]) { up += c[k] * KIND[k].upkeep; } }
+    var services = 70 * h.Q * (0.6 + h.Q / 450), bond = 0; for (i = 0; i < G.bonds.length; i++) { bond += G.bonds[i].pay; }
+    var extra = 0; for (i = 0; i < G.extras.length; i++) { extra += G.extras[i].pay; }
+    var inc = { property: h.rev, sales: s.rev, power: pw.rev, pollution: emitted * p.etax, toll: trips * p.toll, grant: 1500, deals: extra };
+    var out = { services: services, upkeep: up, fuel: pw.fuel, bonds: bond };
+    var net = inc.property + inc.sales + inc.power + inc.pollution + inc.toll + inc.grant + inc.deals - up - pw.fuel - bond - services;
+    var powerCS = pw.sold > 0 ? (240 - p.power) * pw.sold * (1 - pw.black / 2) / 2 : 0;
+    var surplus = h.cs + h.ps + h.rev + s.cs + s.ps + s.rev + powerCS + pw.rev - pw.fuel - damage - abateCost - delay - work.dwl;
+    /* what a factory earns on one unit sold at the world price */
+    var unitCost = 32 + 46 * work.w / WAGE0 + (tons > 0 ? 0.24 * (p.etax * (1 - ab) + MAC_MAX * ab * ab / 2) : 0) + 14 * jam;
+    var exp = EXPORT0 * mult(G, "exportP");
+    G.m = { on: on, count: c, home: h, work: work, shop: s, power: pw, jobs: jobs, indJobs: ij, tons: tons, emitted: emitted, abate: ab, abateCost: abateCost, damage: damage, trips: trips, room: room, ratio: ratio, delay: delay,
+      smoke: smoke, land: land, amen: amen, school: schoolShare, clinic: clinicShare, inc: inc, out: out, net: net, surplus: surplus, unitCost: unitCost, exportP: exp, indProfit: exp - unitCost, spill: spill, income: income };
+    return G.m;
+  }
+  function spread(arr, i, r, amt) {
+    var x0 = i % N, y0 = Math.floor(i / N), R = Math.ceil(r), x, y, d;
+    for (y = Math.max(0, y0 - R); y <= Math.min(N - 1, y0 + R); y++) { for (x = Math.max(0, x0 - R); x <= Math.min(N - 1, x0 + R); x++) { d = Math.sqrt((x - x0) * (x - x0) + (y - y0) * (y - y0)); if (d <= r) { arr[y * N + x] += amt * (1 - d / (r + 0.6)); } } }
+  }
+
+  function approvalTarget(m) {
+    return clamp(60 + 95 * (m.amen - 0.95) - 26 * (m.home.P - RENT0) / RENT0 + 12 * (m.work.w / WAGE0 - 1) - 55 * m.work.rate - 60 * (m.home.shortage / Math.max(m.home.qd, 1)) - 0.12 * Math.max(0, m.shop.P - SHOP0), 5, 98);
+  }
+
+  /* one month */
+  function step(G) {
+    var rnd = rngFrom(1); rnd.set(G.rs);
+    var m = solve(G), i, t, sig, list = { res: [], com: [], ind: [] }, changed = [];
+    G.month += 1; G.cash = Math.max(-40000, G.cash + m.net);   /* the state covers debts beyond $40,000 */
+    for (i = 0; i < G.t.length; i++) { t = G.t[i]; if (list[t.k] && t.on) { t.age += 1; list[t.k].push(i); } }
+    var powered = m.power.black < 0.12 && m.power.cap > 0;
+    /* developers and firms enter when price covers long-run cost, leave when it does not */
+    sig = m.home.H > 0 ? (m.home.net - LRAC_HOME) / 260 : 1; if (G.pol.capOn && m.home.H <= 0) { sig = (G.pol.cap - G.pol.ptax - LRAC_HOME) / 260; }
+    grow("res", clamp(sig, -1, 1), 0.44, 0.62);
+    sig = m.shop.K > 0 ? (m.shop.net - LRAC_SHOP) / 22 : (m.home.Q > 8 ? 1 : 0); if (G.monopoly && sig > 0) { sig = 0; }
+    grow("com", clamp(sig, -1, 1), 0.4, 0.55);
+    grow("ind", clamp(m.indProfit / 14, -1, 1), 0, 0);
+    function grow(kind, s, need2, need3) {
+      var ids = list[kind].slice(), acts, j, n, q, room;
+      if (Math.abs(s) < 0.06 || !ids.length) { return; }
+      acts = Math.max(1, Math.round(Math.abs(s) * (1 + ids.length * 0.16) * (s < 0 ? 0.4 : 1)));
+      if (s < 0 && rnd() > 0.6) { return; }
+      if (s > 0 && !powered) { return; }
+      for (j = ids.length - 1; j > 0; j--) { n = Math.floor(rnd() * (j + 1)); q = ids[j]; ids[j] = ids[n]; ids[n] = q; }
+      if (s > 0) { ids.sort(function (a, b) { return G.t[a].lv - G.t[b].lv; }); }
+      for (j = 0; j < ids.length && acts > 0; j++) {
+        q = G.t[ids[j]]; room = m.land[ids[j]];
+        if (s > 0) {
+          if (q.lv >= 3 || q.age < 2 || (q.lv === 1 && (room < need2 || q.age < 7)) || (q.lv === 2 && (room < need3 || q.age < 15))) { continue; }
+          q.lv += 1; q.age = q.age > 90 ? 90 : q.age; acts -= 1; changed.push([ids[j], 1]);
+        } else if (q.lv > 0 && rnd() < 0.5) { q.lv -= 1; q.age = 0; acts -= 1; changed.push([ids[j], -1]); }
+      }
+    }
+    /* households are drawn by jobs and by how good the place is to live */
+    var target = (16 + 0.97 * m.jobs * (0.62 + 0.38 * m.work.w / WAGE0)) * m.amen;
+    G.A += (target - G.A) * 0.14;
+    G.approval += (approvalTarget(m) + G.happyShift - G.approval) * 0.2; G.happyShift *= 0.88;
+    G.bonds = G.bonds.filter(function (b) { b.left -= 1; return b.left > 0; });
+    G.extras = G.extras.filter(function (b) { b.left -= 1; return b.left > 0; });
+    G.shocks = G.shocks.filter(function (b) { b.left -= 1; return b.left > 0; });
+    if (G.monopoly && G.monopolyEnds && G.month >= G.monopolyEnds) { G.monopoly = false; }
+    G.rs = rnd.get();
+    solve(G);
+    G.hist.push([G.month, Math.round(G.m.home.Q), Math.round(G.m.home.P), Math.round(G.cash), Math.round(G.m.surplus), Math.round(G.approval)]);
+    if (G.hist.length > 240) { G.hist.shift(); }
+    return changed;
+  }
+  function borrow(G) { if (G.bonds.length >= 3) { return false; } G.cash += 20000; G.bonds.push({ pay: 1000, left: 24 }); solve(G); return true; }
+
+  function shockReady(G, s) {
+    if (G.m.home.Q < 30) { return false; }
+    if (s.mk === "home") { return !G.m.home.binding; }
+    if (s.mk === "shop") { return G.m.shop.K > 0 && !G.monopoly && !G.m.shop.mail; }
+    return !G.m.work.binding && !G.pol.minOn;
+  }
+  function applyShock(G, s) {
+    var pick = function () { return s.mk === "home" ? G.m.home : (s.mk === "shop" ? G.m.shop : G.m.work); };
+    solve(G); var a = pick();
+    G.shocks.push({ id: s.id, mul: s.mul, left: 10 });
+    solve(G); return { before: a, after: pick() };
+  }
+
+  return { N: N, GATE: GATE, KIND: KIND, CAP: CAP, DAMAGE: DAMAGE, MAC_MAX: MAC_MAX, MAIL: MAIL, LRAC_HOME: LRAC_HOME, LRAC_SHOP: LRAC_SHOP, RENT0: RENT0, WAGE0: WAGE0, SHOP0: SHOP0,
+    create: create, solve: solve, step: step, place: place, canPlace: canPlace, priceOf: priceOf, nbr: nbr, borrow: borrow, shockReady: shockReady, applyShock: applyShock, clamp: clamp,
+    housing: housing, shops: shops, labour: labour, power: power };
+})();
+/* ============================ CAMPAIGN ============================ */
+var MISSIONS = [
+  { id: "ground", topic: "Scarcity and opportunity cost", title: "Break ground", need: "",
+    brief: "You have $80,000 and an empty riverbank. Lay roads from the highway, add a power plant, then zone homes, shops and factories beside the roads. Every dollar you spend on one thing is a dollar you cannot spend on another.",
+    tip: "Factories smoke. Keep them a few tiles away from homes.",
+    goals: [ { t: "House 40 households", f: function (G, m) { return m.home.Q >= 40; }, v: function (G, m) { return Math.round(m.home.Q) + " of 40"; } },
+             { t: "Open at least one shop", f: function (G, m) { return m.shop.K > 0; }, v: function (G, m) { return m.shop.K > 0 ? "open" : "none yet"; } } ] },
+  { id: "rent", topic: "Supply and demand", title: "Bring the rent down", need: "",
+    brief: "Newcomers are bidding against each other for homes. Find a way to bring rent down while the city keeps growing. You cannot order landlords to charge less. Watch the housing graph as you build.",
+    tip: "Rent falls when supply grows faster than demand. New jobs raise demand. New homes raise supply.",
+    goals: [ { t: "At least 90 households", f: function (G, m) { return m.home.Q >= 90; }, v: function (G, m) { return Math.round(m.home.Q) + " of 90"; } },
+             { t: "Rent at or below $840", f: function (G, m) { return m.home.P <= 840 && m.home.Q > 0; }, v: function (G, m) { return money(m.home.P); } } ] },
+  { id: "power", topic: "Elasticity and revenue", title: "Set the price of power", need: "The power price", open: "power",
+    brief: "The city owns the power company, so you choose the price. Raise it a little and revenue goes up. Raise it too far and revenue comes back down. Find the top, with enough capacity that nobody is blacked out.",
+    tip: "Open Policy and move the power price. The graph shows elasticity at each price.",
+    goals: [ { t: "Power revenue within 1% of the most it can be", f: function (G, m) { return m.power.rev >= 0.99 * m.power.best && m.power.black <= 0.001; }, v: function (G, m) { return Math.round(100 * m.power.rev / Math.max(1, m.power.best)) + "%"; } },
+             { t: "No blackouts", f: function (G, m) { return m.power.black <= 0.001 && m.power.cap > 0; }, v: function (G, m) { return m.power.black <= 0.001 ? "none" : Math.round(m.power.black * 100) + "% unserved"; } } ] },
+  { id: "cap", topic: "Price ceilings", title: "The rent cap experiment", need: "The rent cap", open: "cap",
+    brief: "Tenants are petitioning for a legal limit on rent. Try it. Set a cap low enough to bind, watch what happens to the number of people who want a home and the number of homes offered, then decide whether to keep it.",
+    tip: "A cap above the market rent does nothing. Leave a low cap on for long and developers start to leave.",
+    goals: [ { t: "Cause a shortage of 20 homes or more", once: true, f: function (G, m) { return m.home.binding && m.home.shortage >= 20; }, v: function (G, m) { return "short " + Math.round(m.home.shortage); } },
+             { t: "Lift the cap and end the shortage", after: 0, f: function (G, m) { return !m.home.binding; }, v: function (G, m) { return m.home.binding ? "cap binding" : "market rent"; } } ] },
+  { id: "tax", topic: "Taxes and deadweight loss", title: "Pay for the schools", need: "The sales tax", open: "tax",
+    brief: "Residents want a school and a clinic, and both have to be paid for every month. Use the property tax and the sales tax to cover them. Each tax also stops some trades that would have made both sides better off. Keep that loss small.",
+    tip: "Deadweight loss grows with the square of the tax. Two small taxes usually cost less than one large one.",
+    goals: [ { t: "Run a school and a clinic", f: function (G, m) { return m.count.school > 0 && m.count.clinic > 0; }, v: function (G, m) { return (m.count.school > 0 ? 1 : 0) + (m.count.clinic > 0 ? 1 : 0) + " of 2"; } },
+             { t: "Budget surplus of $3,000 a month", f: function (G, m) { return m.net >= 3000; }, v: function (G, m) { return money(m.net); } },
+             { t: "Deadweight loss under $1,500", f: function (G, m) { return m.home.dwl + m.shop.dwl < 1500; }, v: function (G, m) { return money(m.home.dwl + m.shop.dwl); } } ] },
+  { id: "entry", topic: "Firms in competitive markets", title: "Let the shops compete", need: "",
+    brief: "High prices in the shops mean profits, and profits attract new shops, as long as there is land for them. Make room for entry and let competition do the rest.",
+    tip: "Shops stop entering when what they keep on a basket falls to about $58, their long-run average cost.",
+    goals: [ { t: "Basket price at or below $66", f: function (G, m) { return m.shop.K > 0 && m.shop.P <= 66; }, v: function (G, m) { return "$" + Math.round(m.shop.P); } },
+             { t: "At least 110 baskets sold a month", f: function (G, m) { return m.shop.Q >= 110; }, v: function (G, m) { return Math.round(m.shop.Q) + " of 110"; } } ] },
+  { id: "air", topic: "Externalities", title: "Clear the air", need: "The pollution tax", open: "etax",
+    brief: "Each ton of smoke does $40 of harm to people who had no say in it. Factories ignore that cost because they do not pay it. Set a tax that makes them count it. The aim is the right amount of pollution, which is not zero.",
+    tip: "Compare the cost of removing one more ton with the harm that ton does. The best tax makes them equal.",
+    goals: [ { t: "Losses from smoke and cleanup as low as they can go", f: function (G, m) { return m.tons > 10 && (m.damage + m.abateCost) <= m.tons * 30 * 1.005; }, v: function (G, m) { return money(m.damage + m.abateCost); } },
+             { t: "Keep at least 60 factory jobs", f: function (G, m) { return m.indJobs >= 60; }, v: function (G, m) { return m.indJobs + " of 60"; } } ] },
+  { id: "roads", topic: "Common resources", title: "Unjam the roads", need: "The road toll", open: "toll",
+    brief: "Each driver counts their own delay and ignores the delay they cause to everyone behind them. A free road gets overused, like any common resource. You can price it, add buses, or build more road.",
+    tip: "Roads run freely up to about 70% of capacity.",
+    goals: [ { t: "At least 170 people at work", f: function (G, m) { return m.work.L >= 170; }, v: function (G, m) { return Math.round(m.work.L) + " of 170"; } },
+             { t: "Road use at or below 75% of capacity", f: function (G, m) { return m.ratio <= 0.75; }, v: function (G, m) { return Math.round(m.ratio * 100) + "%"; } } ] },
+  { id: "wage", topic: "Labor markets", title: "A raise for everyone", need: "The minimum wage", open: "min",
+    brief: "Workers want higher pay. Try a legal minimum above the market wage and watch both sides of the labor market. Then find a way to get wages up without leaving people out of work.",
+    tip: "Wages rise when firms compete for workers. More shops and factories shift labor demand to the right.",
+    goals: [ { t: "Set a minimum wage that leaves 10% out of work", once: true, f: function (G, m) { return m.work.binding && m.work.rate >= 0.1; }, v: function (G, m) { return Math.round(m.work.rate * 100) + "% out of work"; } },
+             { t: "Then reach a wage of $3,200 with full employment", after: 0, f: function (G, m) { return !m.work.binding && m.work.w >= 3200; }, v: function (G, m) { return money(m.work.w); } } ] },
+  { id: "year", topic: "Efficiency and total surplus", title: "City of the year", need: "",
+    brief: "The state is judging cities on how well off people are, not on how much cash city hall holds. Use everything you have learned to grow a city that people like living in and that pays its way.",
+    tip: "Total surplus counts the gains to buyers, sellers and city hall, minus smoke, cleanup, traffic delay and lost jobs.",
+    goals: [ { t: "360 households", f: function (G, m) { return m.home.Q >= 360; }, v: function (G, m) { return Math.round(m.home.Q) + " of 360"; } },
+             { t: "Approval of 65 or higher", f: function (G, m) { return G.approval >= 65; }, v: function (G, m) { return Math.round(G.approval) + " of 65"; } },
+             { t: "Total surplus of $450,000 a month", f: function (G, m) { return m.surplus >= 450000; }, v: function (G, m) { return money(m.surplus); } },
+             { t: "A balanced budget", f: function (G, m) { return m.net >= 0; }, v: function (G, m) { return money(m.net); } } ] }
+];
+
+/* ============================ RULES SHARED BY BROWSER AND SERVER ============================
+   The browser plays the game with these rules and keeps a list of moves. The server plays the
+   same moves again with the same rules, so a score can only come from moves that were made. */
+var CORE = (function () {
+  "use strict";
+  var E = ENGINE, TERM = 120;
+  var BUILD = ["road", "res", "com", "ind", "coal", "wind", "park", "school", "clinic", "transit", "bulldoze"];
+  var POL = { ptax: [0, 400, ""], power: [20, 220, "power"], cap: [400, 1500, "cap"], capOn: [0, 1, "cap"], stax: [0, 30, "tax"], etax: [0, 80, "etax"], toll: [0, 8, "toll"], min: [2400, 4200, "min"], minOn: [0, 1, "min"] };
+  function begin() { return { mi: 0, since: 0, once: [], met: [], sum: 0, n: 0, right: 0, yearly: [], stop: 0, kind: "", wait: null }; }
+  function unlocked(M, k) { var i; if (!k) { return true; } for (i = 0; i < MISSIONS.length; i++) { if (MISSIONS[i].open === k) { return i <= M.mi; } } return true; }
+  function goalMet(G, M, g, i) { if (g.once && M.once[i]) { return true; } if (g.after !== undefined && !M.once[g.after]) { return false; } return !!g.f(G, G.m); }
+  function score(G, M, final) {
+    var debt = Math.max(0, -G.cash) / 1000, i; for (i = 0; i < G.bonds.length; i++) { debt += G.bonds[i].pay * G.bonds[i].left / 1000; }
+    return Math.max(0, Math.round((M.sum / Math.max(1, final ? TERM : M.n) + 5 * M.right - debt) * 10) / 10);
+  }
+  function month(G, M) {
+    var ch = E.step(G), g, i, ok; M.n += 1; M.sum += Math.max(0, G.m.surplus) / 1000;
+    if (G.month % 12 === 0) { M.yearly.push(score(G, M)); }
+    if (M.mi < MISSIONS.length) {
+      g = MISSIONS[M.mi].goals; ok = true;
+      for (i = 0; i < g.length; i++) { if (g[i].once && !M.once[i] && G.month > M.since && g[i].f(G, G.m)) { M.once[i] = 1; } }
+      for (i = 0; i < g.length; i++) { if (!goalMet(G, M, g[i], i)) { ok = false; } }
+      if (ok && G.month - M.since >= 3) { M.wait = { k: "mission", i: M.mi, met: 1 }; return ch; }
+    }
+    if (M.stop && G.month >= M.stop && (M.kind === "check" || G.m.home.Q >= 30)) { M.wait = { k: M.kind }; return ch; }
+    if (G.month >= TERM) { M.wait = { k: "end" }; }
+    return ch;
+  }
+  function canSkip(G, M) { return !M.wait && M.mi < MISSIONS.length && G.month - M.since >= 12; }
+  function skip(G, M) { if (!canSkip(G, M)) { return false; } M.wait = { k: "mission", i: M.mi, met: 0 }; return true; }
+  /* after an event has been answered */
+  function resolve(G, M) {
+    var w = M.wait; M.wait = null; if (w && w.k === "mission") { M.met[w.i] = w.met; M.mi += 1; M.since = G.month; M.once = []; }
+    if (G.month >= TERM) { M.wait = { k: "end" }; }
+  }
+  /* one move; false means the move was not allowed */
+  function apply(G, M, e) {
+    var k = e[0], p, v; if (M.wait) { return false; }
+    if (k === "m") { month(G, M); return true; }
+    if (k === "b") { if (!BUILD[e[1]] || !(e[2] >= 0 && e[2] < E.N * E.N) || e[2] % 1) { return false; } return !E.place(G, BUILD[e[1]], e[2], true); }
+    if (k === "p") { p = POL[e[1]]; v = e[2]; if (!p || typeof v !== "number" || v % 1 || v < p[0] || v > p[1] || !unlocked(M, p[2])) { return false; } G.pol[e[1]] = /On$/.test(e[1]) ? !!v : v; return true; }
+    if (k === "bond") { return E.borrow(G); }
+    if (k === "endmono") { if (!G.monopoly || G.cash < 20000) { return false; } G.cash -= 20000; G.monopoly = false; return true; }
+    if (k === "skip") { return skip(G, M); }
+    return false;
+  }
+  function effect(G, f) {
+    var r = null; G.cash += f.cash || 0; if (f.pay) { G.extras.push({ pay: f.pay, left: f.months }); } if (f.happy) { G.happyShift += f.happy * 2; }
+    if (f.mono) { G.monopoly = true; G.monopolyEnds = G.month + f.mono; } if (f.shock) { r = E.applyShock(G, f.shock); } E.solve(G); return r;
+  }
+  /* the city as short text, so saving it costs little */
+  var KINDS = ["", "water", "road", "res", "com", "ind", "park", "school", "clinic", "coal", "wind", "transit"];
+  function pack(G) { var m = G.m, t = G.t, h = G.hist, o; G.m = null; G.t = null; G.hist = []; o = JSON.parse(JSON.stringify(G)); G.m = m; G.t = t; G.hist = h; o.t = t.map(function (x) { return [KINDS.indexOf(x.k), x.lv, x.tree ? 1 : 0, x.bridge ? 1 : 0, x.age, x.v].join(","); }).join(";"); return o; }
+  function unpack(o) { var G = JSON.parse(JSON.stringify(o)); G.t = o.t.split(";").map(function (s) { var x = s.split(",").map(Number); return { k: KINDS[x[0]], lv: x[1], tree: !!x[2], bridge: !!x[3], age: x[4], v: x[5] }; }); G.hist = G.hist || []; E.solve(G); return G; }
+  function stamp(G, M) { return [G.month, Math.round(G.cash * 100), G.rs, M.mi, Math.round(M.sum * 1000)].join("."); }
+
+  /* the ferry: a smooth course that keeps changing direction; box is 1 wide and 0.5 high */
+  function ferry(seed, t) {
+    var a = (seed % 97) / 97 * 6.283, b = (seed % 89) / 89 * 6.283, c = (seed % 83) / 83 * 6.283, d = 1 + (seed % 5) * 0.09;
+    return [0.5 + 0.27 * Math.sin(0.95 * d * t + a) + 0.13 * Math.sin(2.1 * d * t + b), 0.25 + 0.12 * Math.sin(1.25 * d * t + c) + 0.06 * Math.sin(2.7 * d * t + a)];
+  }
+  var RIDE = 7;
+  function rideResult(seed, s) {
+    /* s: [[seconds, x, y], ...] */
+    var i, p, d, near = 0, sum = 0, gap = 0, seen = {}, uniq = 0, k; if (!s || !s.length || s.length > 1200) { return { ok: false, why: "no trace" }; }
+    for (i = 0; i < s.length; i++) {
+      if (!(s[i][0] >= 0 && s[i][0] <= RIDE + 0.5) || (i && s[i][0] < s[i - 1][0])) { return { ok: false, why: "bad trace" }; }
+      p = ferry(seed, s[i][0]); d = Math.sqrt((p[0] - s[i][1]) * (p[0] - s[i][1]) + (p[1] - s[i][2]) * (p[1] - s[i][2])); sum += d; if (d < 0.1) { near += 1; } if (i) { gap = Math.max(gap, s[i][0] - s[i - 1][0]); }
+      k = s[i][1].toFixed(3) + "," + s[i][2].toFixed(3); if (!seen[k]) { seen[k] = 1; uniq += 1; }
+    }
+    sum /= s.length; near /= s.length;
+    if (s.length < 60 || s[s.length - 1][0] < RIDE - 0.5 || gap > 1) { return { ok: false, why: "too short", near: near }; }
+    if (sum < 0.003) { return { ok: false, why: "too exact", near: near, err: sum }; }
+    return { ok: near >= 0.7 && uniq >= 25, why: near >= 0.7 ? "" : "lost the ferry", near: Math.round(near * 100) / 100, err: Math.round(sum * 1000) / 1000 };
+  }
+  return { TERM: TERM, BUILD: BUILD, POL: POL, begin: begin, unlocked: unlocked, goalMet: goalMet, score: score, month: month, canSkip: canSkip, skip: skip, resolve: resolve, apply: apply, effect: effect, stamp: stamp, pack: pack, unpack: unpack, ferry: ferry, RIDE: RIDE, rideResult: rideResult };
+})();
+/* Practice content. The graded run uses other questions, which stay on the server. */
+var LEARN = [
+  "Every dollar and every tile you use has another use. The value of the best one you gave up is the opportunity cost of your choice.",
+  "Building homes shifts the supply curve to the right. The market then moves down along the demand curve, to a lower rent and more homes.",
+  "When a price rises, you earn more on each unit and sell fewer units. Elasticity tells you which effect is stronger. Revenue is highest where elasticity equals 1.",
+  "A price ceiling below the market price makes people want more homes than landlords offer. The gap is a shortage.",
+  "A tax raises money, and it also stops some trades that would have made both sides better off. Those lost gains are the deadweight loss.",
+  "Profit attracts new shops, and new shops push the price down. Entry stops when the price just covers average cost.",
+  "People who are harmed by smoke have no say in how much is made. A tax equal to the harm makes the factory count it.",
+  "A free, crowded road is overused because each driver ignores the delay they cause to others. A toll puts a price on that delay.",
+  "In a market with many employers, a minimum wage above the market wage leaves some people without work. More demand for labor raises pay without that cost.",
+  "Total surplus adds up the gains to buyers, sellers and city hall, and subtracts the harm to everyone else."
+];
+var PFC = [
+  { id: "p_heat", mk: "shop", mul: { shopD: 1.25 }, title: "A street festival fills the town", text: "Visitors spend the month in the city's shops.", ans: 0, why: "More buyers at every price means demand shifts right. The price and the quantity both rise." },
+  { id: "p_permit", mk: "home", mul: { homeS: 1.2 }, title: "Owners may now rent out spare rooms", text: "A new rule lets landlords offer more units.", ans: 2, why: "Supply shifts right. Rent falls, and more homes are rented, along the same demand curve." },
+  { id: "p_leave", mk: "work", mul: { workS: 0.82 }, title: "Many workers retire in the same month", text: "Fewer people are ready to work at any given wage.", ans: 1, why: "Labor supply shifts left. The wage rises and fewer people are employed." }
+];
+var PMK = { home: ["Rent", "the number of homes rented"], shop: ["The price of a basket", "the number of baskets sold"], work: ["The wage", "the number of people at work"] };
+var PCARDS = [
+  { title: "The free bandstand", topic: "Opportunity cost", text: "A donor gives the city a free bandstand. It would stand on a lot that a café would rent for $6,000. The bandstand is worth $4,000 to residents.", o: [ { t: "Put up the bandstand. It is free", cash: -2000, out: "The lot could have earned $6,000. You gained $4,000 of value and gave up $6,000." }, { t: "Rent the lot to the café", cash: 0, best: 1, out: "The city keeps the $6,000 use of the lot. The bandstand can go somewhere with no better use." } ], why: "A free gift still has an opportunity cost when it uses something valuable." },
+  { title: "One more gardener?", topic: "Diminishing returns", text: "The park has 4 gardeners. A fifth would add work worth $1,900 a month and costs $2,400. The five together would do work worth $15,000.", o: [ { t: "Hire. The team's work is worth more than it costs", cash: -500, out: "The team as a whole pays off, but the fifth gardener adds $500 less than the wage." }, { t: "Do not hire", cash: 0, best: 1, out: "The next gardener adds $1,900 and costs $2,400, so the park is better with four." } ], why: "Compare what the next unit adds with what it costs. With each extra worker sharing the same park, each one adds less." }
+];
+/* ============================ 3D CITY ============================ */
+var WORLD = (function () {
+  "use strict";
+  var N = ENGINE.N, CH = 6, C = {}, scene, cam, ren, chunks = {}, dirty = {}, mat, G = null;
+  var view = { x: N / 2 + 1, z: N / 2, az: 0.78, el: 0.66, d: 34, taz: 0.78 };
+  var cars, carList = [], puffs, puffList = [], blades, bladeN = 0, water, over, overKind = "", cursor, calm = false, sun, padR = 0, padB = 0;
+  var tmp, roads = [], stacks = [], cityT = 0;
+  var PAL = { grass: 0x8fc46a, grass2: 0x8abf66, bank: 0xb98f5c, earth: 0x8d6b48, road: 0x565f70, walk: 0xcfd3d6, dash: 0xf4f1e4, trunk: 0x7a5637, leaf: [0x3f8f4f, 0x57a34f, 0x2f7d57] };
+  var HOUSE = [0xf7f1e3, 0xf2c14e, 0xe98a6b, 0x9cc7dd, 0xf0dfc4, 0xd8e2c5], ROOF = [0xb5473c, 0x3f5d86, 0x7b4a3a, 0x4a6b63], SHOP = [0x2c7fb8, 0xd1495b, 0x2a9d8f, 0xedae49];
+
+  /* geometry writer: pushes coloured triangles into one buffer per map chunk */
+  function Buf() { this.p = []; this.n = []; this.c = []; this.ox = 0; this.oz = 0; this.r = 0; }
+  Buf.prototype.at = function (x, z, r) { this.ox = x; this.oz = z; this.r = r || 0; return this; };
+  Buf.prototype.v = function (x, y, z) { var a, b; if (this.r === 1) { a = z; b = -x; } else if (this.r === 2) { a = -x; b = -z; } else if (this.r === 3) { a = -z; b = x; } else { a = x; b = z; } return [a + this.ox, y, b + this.oz]; };
+  Buf.prototype.tri = function (a, b, c, col) {
+    var A = this.v(a[0], a[1], a[2]), B = this.v(b[0], b[1], b[2]), D = this.v(c[0], c[1], c[2]);
+    var ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = D[0] - A[0], vy = D[1] - A[1], vz = D[2] - A[2];
+    var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1, i;
+    this.p.push(A[0], A[1], A[2], B[0], B[1], B[2], D[0], D[1], D[2]);
+    for (i = 0; i < 3; i++) { this.n.push(nx / l, ny / l, nz / l); this.c.push(((col >> 16) & 255) / 255, ((col >> 8) & 255) / 255, (col & 255) / 255); }
+  };
+  Buf.prototype.quad = function (a, b, c, d, col) { this.tri(a, b, c, col); this.tri(a, c, d, col); };
+  /* box centred on x,z standing on y */
+  Buf.prototype.box = function (x, y, z, w, h, d, col, top) {
+    var a = x - w / 2, b = x + w / 2, e = z - d / 2, f = z + d / 2, t = y + h;
+    this.quad([a, y, f], [b, y, f], [b, t, f], [a, t, f], col); this.quad([b, y, e], [a, y, e], [a, t, e], [b, t, e], col);
+    this.quad([b, y, f], [b, y, e], [b, t, e], [b, t, f], col); this.quad([a, y, e], [a, y, f], [a, t, f], [a, t, e], col);
+    this.quad([a, t, f], [b, t, f], [b, t, e], [a, t, e], top === undefined ? col : top);
+  };
+  Buf.prototype.gable = function (x, y, z, w, h, d, col, wall) {
+    var o = 0.03, a = x - w / 2 - o, b = x + w / 2 + o, e = z - d / 2 - o, f = z + d / 2 + o, t = y + h;
+    this.quad([a, y, f], [b, y, f], [b, t, z], [a, t, z], col); this.quad([b, y, e], [a, y, e], [a, t, z], [b, t, z], col);
+    this.tri([b - o, y, f], [b - o, y, e], [b - o, t, z], wall); this.tri([a + o, y, e], [a + o, y, f], [a + o, t, z], wall);
+  };
+  Buf.prototype.cone = function (x, y, z, r, h, r2, col, s, top) {
+    var i, n = s || 7, a, b;
+    for (i = 0; i < n; i++) {
+      a = i / n * 6.2832; b = (i + 1) / n * 6.2832;
+      var p1 = [x + Math.cos(a) * r, y, z + Math.sin(a) * r], p2 = [x + Math.cos(b) * r, y, z + Math.sin(b) * r], q1 = [x + Math.cos(a) * r2, y + h, z + Math.sin(a) * r2], q2 = [x + Math.cos(b) * r2, y + h, z + Math.sin(b) * r2];
+      if (r2 > 0.001) { this.quad(p2, p1, q1, q2, col); this.tri(q2, q1, [x, y + h, z], top === undefined ? col : top); } else { this.tri(p2, p1, [x, y + h, z], col); }
+    }
+  };
+  Buf.prototype.tree = function (x, z, s, v) {
+    var col = PAL.leaf[v % 3]; this.cone(x, 0, z, 0.03 * s, 0.14 * s, 0.025 * s, PAL.trunk, 5);
+    if (v % 4 === 0) { this.cone(x, 0.1 * s, z, 0.13 * s, 0.1 * s, 0.2 * s, col, 7); this.cone(x, 0.2 * s, z, 0.2 * s, 0.17 * s, 0.09 * s, col, 7); }
+    else { this.cone(x, 0.1 * s, z, 0.19 * s, 0.26 * s, 0, col, 7); this.cone(x, 0.25 * s, z, 0.14 * s, 0.24 * s, 0, col, 7); }
+  };
+  /* rows of windows on the front (+z), back and both sides of a box */
+  Buf.prototype.windows = function (x, y, z, w, h, d, nx, ny, nz, col, fx, fy) {
+    var i, j, e = 0.006, ww, hh, cx, cy; fx = fx || 0.5; fy = fy || 0.55;
+    for (j = 0; j < ny; j++) {
+      cy = y + h * (j + 0.5) / ny; hh = h / ny * fy / 2;
+      for (i = 0; i < nx; i++) {
+        cx = x - w / 2 + w * (i + 0.5) / nx; ww = w / nx * fx / 2;
+        this.quad([cx - ww, cy - hh, z + d / 2 + e], [cx + ww, cy - hh, z + d / 2 + e], [cx + ww, cy + hh, z + d / 2 + e], [cx - ww, cy + hh, z + d / 2 + e], col);
+        this.quad([cx + ww, cy - hh, z - d / 2 - e], [cx - ww, cy - hh, z - d / 2 - e], [cx - ww, cy + hh, z - d / 2 - e], [cx + ww, cy + hh, z - d / 2 - e], col);
+      }
+      for (i = 0; i < nz; i++) {
+        cx = z - d / 2 + d * (i + 0.5) / nz; ww = d / nz * fx / 2;
+        this.quad([x + w / 2 + e, cy - hh, cx + ww], [x + w / 2 + e, cy - hh, cx - ww], [x + w / 2 + e, cy + hh, cx - ww], [x + w / 2 + e, cy + hh, cx + ww], col);
+        this.quad([x - w / 2 - e, cy - hh, cx - ww], [x - w / 2 - e, cy - hh, cx + ww], [x - w / 2 - e, cy + hh, cx + ww], [x - w / 2 - e, cy + hh, cx - ww], col);
+      }
+    }
+  };
+  function lot(b, col) { var i; b.box(0, 0, 0, 0.9, 0.025, 0.9, col); for (i = 0; i < 4; i++) { b.box(i % 2 ? 0.41 : -0.41, 0, i < 2 ? 0.41 : -0.41, 0.03, 0.15, 0.03, 0xffffff); } b.box(0, 0, 0.3, 0.03, 0.2, 0.03, 0x6b5a45); b.box(0, 0.16, 0.31, 0.26, 0.15, 0.03, 0xffffff); }
+  function house(b, x, z, w, d, h, v, turn) {
+    var wall = HOUSE[v % 6], roof = ROOF[(v >> 3) % 4];
+    b.box(x, 0, z, w, h, d, wall); b.gable(x, h, z, w, h * 0.75, d, roof, wall); b.windows(x, h * 0.2, z, w, h * 0.7, d, 2, 1, 2, 0x3d5673, 0.42, 0.55);
+    b.box(x, 0, z + d / 2, 0.07, h * 0.62, 0.02, 0x7a3b2e); b.box(x + w * 0.27, h, z - d * 0.12, 0.06, h * 0.85, 0.06, 0x9a5a48);
+  }
+  var DRAW = {
+    res: function (b, lv, v) {
+      if (!lv) { lot(b, 0x9fd97a); return; }
+      if (lv === 1) {
+        b.box(0, 0, 0, 0.94, 0.02, 0.94, 0x9bd072); house(b, -0.2, -0.05, 0.36, 0.34, 0.24, v); b.box(-0.2, 0.021, 0.3, 0.1, 0.005, 0.34, 0xd9cdb6);
+        if (v % 3) { house(b, 0.25, -0.16, 0.3, 0.3, 0.2, v + 11); b.tree(0.3, 0.28, 0.75, v); } else { b.tree(0.28, 0.2, 1, v); b.tree(0.3, -0.25, 0.8, v + 1); b.box(0.15, 0.02, 0.4, 0.5, 0.05, 0.04, 0xffffff); }
+        return;
+      }
+      if (lv === 2) {
+        var i; b.box(0, 0, 0, 0.94, 0.02, 0.94, 0xc9d3b0);
+        for (i = 0; i < 3; i++) { var w = HOUSE[(v + i * 2) % 6], h = 0.5 + ((v >> i) % 3) * 0.05, x = -0.29 + i * 0.29; b.box(x, 0, -0.08, 0.285, h, 0.52, w); b.gable(x, h, -0.08, 0.26, 0.17, 0.52, ROOF[(v + i) % 4], w); b.windows(x, 0.05, -0.08, 0.285, h - 0.06, 0.52, 2, 3, 3, 0x3d5673, 0.45, 0.55); b.box(x, 0, 0.19, 0.08, 0.14, 0.02, 0x7a3b2e); }
+        b.tree(-0.36, 0.34, 0.6, v); b.tree(0.36, 0.34, 0.6, v + 2); return;
+      }
+      var c = [0xf3ead7, 0xe3a07a, 0xb9d3dc, 0xf0cf83][v % 4], ht = 1.25 + (v % 5) * 0.12;
+      b.box(0, 0, 0, 0.94, 0.03, 0.94, 0xcfd3d6); b.box(0, 0.03, -0.04, 0.66, ht, 0.62, c, 0xaeb6bd); b.windows(0, 0.16, -0.04, 0.66, ht - 0.18, 0.62, 5, 8, 4, 0x34506e, 0.55, 0.55);
+      b.box(0, ht + 0.03, -0.04, 0.7, 0.04, 0.66, 0xffffff, 0xaeb6bd); b.cone(0.14, ht + 0.07, -0.12, 0.09, 0.16, 0.09, 0x8a5a3c, 8); b.cone(0.14, ht + 0.23, -0.12, 0.1, 0.07, 0, 0x5b3b29, 8); b.box(0, 0.03, 0.3, 0.2, 0.14, 0.1, 0x3f5d86); b.tree(-0.38, 0.36, 0.6, v); b.tree(0.38, 0.36, 0.6, v);
+    },
+    com: function (b, lv, v) {
+      var c = SHOP[v % 4], i; if (!lv) { lot(b, 0x86c5ea); return; }
+      b.box(0, 0, 0, 0.94, 0.03, 0.94, 0xd9dde0);
+      if (lv === 1) {
+        b.box(0, 0.03, -0.1, 0.76, 0.32, 0.5, 0xfbf6ea, 0xb9c0c6); b.box(0, 0.05, 0.155, 0.62, 0.17, 0.01, 0x7fc1dd); b.box(0, 0.35, 0.12, 0.76, 0.1, 0.05, c);
+        for (i = 0; i < 6; i++) { var x = -0.36 + i * 0.12; b.quad([x, 0.24, 0.32], [x + 0.12, 0.24, 0.32], [x + 0.12, 0.33, 0.15], [x, 0.33, 0.15], i % 2 ? 0xffffff : c); }
+        b.box(0.3, 0.03, 0.38, 0.1, 0.07, 0.1, 0xe8a13a); b.box(-0.3, 0.03, 0.38, 0.1, 0.07, 0.1, 0x59a14f); return;
+      }
+      if (lv === 2) {
+        b.box(0, 0.03, -0.06, 0.8, 0.62, 0.62, 0xf4ede0, 0xb9c0c6); b.box(0, 0.06, 0.255, 0.7, 0.2, 0.01, 0x7fc1dd); b.windows(0, 0.34, -0.06, 0.8, 0.28, 0.62, 5, 1, 4, 0x34506e, 0.55, 0.6);
+        b.box(0, 0.27, 0.29, 0.8, 0.07, 0.1, c); b.box(-0.2, 0.65, 0.1, 0.36, 0.2, 0.05, c); b.box(-0.2, 0.7, 0.13, 0.26, 0.09, 0.01, 0xffffff); b.box(0.22, 0.65, -0.15, 0.18, 0.1, 0.18, 0x98a2ab); return;
+      }
+      b.box(0, 0.03, 0, 0.84, 0.3, 0.8, 0xf4ede0, 0xc4cbd0); b.box(0, 0.07, 0.405, 0.74, 0.18, 0.01, 0x7fc1dd); b.box(0, 0.33, -0.04, 0.62, 1.05, 0.58, 0x4d9fc4, 0xdfe6ea);
+      for (i = 0; i < 7; i++) { b.box(0, 0.4 + i * 0.145, -0.04, 0.64, 0.035, 0.6, 0xf1f6f8); } b.box(0, 1.38, 0.18, 0.5, 0.2, 0.05, c); b.box(0, 1.43, 0.21, 0.36, 0.09, 0.01, 0xffffff);
+    },
+    ind: function (b, lv, v) {
+      var i; if (!lv) { lot(b, 0xf0cd62); return; }
+      b.box(0, 0, 0, 0.96, 0.025, 0.96, 0xc3bba8); var w = [0xc9705a, 0xb9c1c9, 0xd9a35b][v % 3], h = 0.26 + lv * 0.07;
+      b.box(-0.08, 0.025, 0.05, 0.68, h, 0.6, w); for (i = 0; i < 3; i++) { var x = -0.42 + i * 0.227, y = 0.025 + h; b.quad([x, y, 0.35], [x + 0.227, y, 0.35], [x + 0.227, y + 0.16, 0.35], [x + 0.227, y + 0.16, 0.35], w); b.quad([x + 0.227, y, -0.25], [x, y, -0.25], [x + 0.227, y + 0.16, -0.25], [x + 0.227, y + 0.16, -0.25], w); b.quad([x, y, 0.35], [x + 0.227, y + 0.16, 0.35], [x + 0.227, y + 0.16, -0.25], [x, y, -0.25], 0x6d7885); b.quad([x + 0.227, y, 0.35], [x + 0.227, y, -0.25], [x + 0.227, y + 0.16, -0.25], [x + 0.227, y + 0.16, 0.35], 0x9ed0e0); }
+      b.box(-0.08, 0.025, 0.36, 0.2, 0.18, 0.02, 0x45505d); b.windows(-0.08, 0.08, 0.05, 0.68, h - 0.08, 0.6, 5, 1, 4, 0x45607c, 0.5, 0.4);
+      for (i = 0; i < lv; i++) { var cx = 0.38 - i * 0.24, ch = 0.75 + lv * 0.13 - i * 0.1; b.cone(cx, 0, -0.38, 0.06, ch, 0.045, 0xe9e2d6, 8, 0x2e2e2e); b.cone(cx, ch * 0.78, -0.38, 0.056, 0.08, 0.054, 0xc8452f, 8); }
+      if (lv > 1) { b.cone(0.38, 0.02, 0.18, 0.1, 0.26, 0.1, 0xdfe4e8, 9); } if (lv > 2) { b.cone(0.38, 0.02, -0.06, 0.1, 0.34, 0.1, 0xdfe4e8, 9); }
+    },
+    park: function (b, lv, v) {
+      b.box(0, 0, 0, 0.98, 0.02, 0.98, 0x74bd5a); b.box(0, 0.021, 0, 0.12, 0.006, 0.98, 0xe6d9ba); b.box(0, 0.021, 0, 0.98, 0.006, 0.12, 0xe6d9ba); b.cone(0, 0.02, 0, 0.2, 0.05, 0.19, 0xf2ede2, 12, 0x6fc3dd); b.cone(0, 0.06, 0, 0.04, 0.16, 0.03, 0xf2ede2, 8);
+      b.tree(-0.3, -0.3, 1.1, v); b.tree(0.32, -0.28, 0.95, v + 4); b.tree(-0.32, 0.3, 0.9, v + 1); b.tree(0.24, 0.36, 0.75, v + 2); b.tree(0.38, 0.2, 0.7, v + 3); b.box(0.12, 0.03, 0.3, 0.05, 0.06, 0.16, 0x8a5a3c);
+    },
+    school: function (b) {
+      b.box(0, 0, 0, 0.98, 0.025, 0.98, 0xd8c9a5); b.box(0, 0.025, -0.2, 0.86, 0.42, 0.36, 0xc4553f, 0x98a2ab); b.windows(0, 0.06, -0.2, 0.86, 0.36, 0.36, 7, 2, 3, 0xdff0f6, 0.55, 0.6); b.box(0, 0.025, 0.02, 0.24, 0.6, 0.14, 0xd9694f); b.gable(0, 0.625, 0.02, 0.24, 0.14, 0.14, 0x3f5d86, 0xd9694f);
+      b.box(0, 0.42, 0.095, 0.13, 0.13, 0.01, 0xffffff); b.box(0, 0.03, 0.095, 0.1, 0.17, 0.01, 0x3f5d86); b.box(-0.27, 0.026, 0.3, 0.36, 0.006, 0.28, 0x3f9d8a); b.box(0.3, 0.02, 0.32, 0.02, 0.62, 0.02, 0xf2f2f2); b.box(0.38, 0.5, 0.32, 0.15, 0.1, 0.01, 0xffc531); b.tree(0.4, 0.05, 0.6, 1);
+    },
+    clinic: function (b) {
+      b.box(0, 0, 0, 0.98, 0.025, 0.98, 0xd9dde0); b.box(-0.12, 0.025, -0.1, 0.6, 0.68, 0.56, 0xf8fafb, 0xc4cbd0); b.windows(-0.12, 0.1, -0.1, 0.6, 0.58, 0.56, 4, 3, 4, 0x4d9fc4, 0.7, 0.45); b.box(0.32, 0.025, -0.02, 0.28, 0.3, 0.66, 0xe8eef1, 0xb9c0c6);
+      b.box(-0.12, 0.705, 0.1, 0.32, 0.3, 0.05, 0xffffff); b.box(-0.12, 0.76, 0.13, 0.07, 0.2, 0.01, 0xd1495b); b.box(-0.12, 0.825, 0.13, 0.2, 0.07, 0.01, 0xd1495b); b.box(0.3, 0.03, 0.4, 0.22, 0.1, 0.11, 0xffffff); b.box(0.3, 0.07, 0.4, 0.225, 0.03, 0.115, 0xd1495b); b.tree(-0.38, 0.36, 0.7, 2);
+    },
+    coal: function (b) {
+      b.box(0, 0, 0, 0.98, 0.025, 0.98, 0xb5ab98); b.cone(-0.24, 0, -0.2, 0.23, 0.45, 0.15, 0xe5e0d6, 14); b.cone(-0.24, 0.45, -0.2, 0.15, 0.3, 0.18, 0xe5e0d6, 14, 0x5a5a5a); b.box(0.24, 0.025, -0.16, 0.4, 0.42, 0.5, 0x7b8794, 0x5e6975); b.windows(0.24, 0.1, -0.16, 0.4, 0.32, 0.5, 4, 2, 5, 0xffd97a, 0.5, 0.35);
+      b.cone(0.34, 0.4, -0.3, 0.05, 0.7, 0.04, 0xe9e2d6, 8, 0x2e2e2e); b.cone(0.34, 0.95, -0.3, 0.05, 0.08, 0.048, 0xc8452f, 8); b.cone(-0.2, 0.02, 0.3, 0.2, 0.17, 0, 0x34343a, 9); b.box(0.2, 0.025, 0.3, 0.4, 0.14, 0.14, 0xc8452f);
+    },
+    wind: function (b) { b.box(0, 0, 0, 0.98, 0.02, 0.98, 0x9bd072); b.cone(0, 0, 0, 0.05, 1.5, 0.028, 0xfafafa, 9); b.box(0, 1.47, 0, 0.07, 0.07, 0.17, 0xfafafa); b.box(0.3, 0.02, 0.28, 0.16, 0.13, 0.13, 0xdfe4e8); b.tree(-0.34, -0.3, 0.6, 1); },
+    transit: function (b) {
+      b.box(0, 0, 0, 0.98, 0.025, 0.98, 0x9aa3ae); b.box(0, 0.4, -0.05, 0.86, 0.045, 0.5, 0x2a9d8f); var i; for (i = 0; i < 4; i++) { b.box(i % 2 ? 0.36 : -0.36, 0.02, i < 2 ? 0.14 : -0.24, 0.035, 0.39, 0.035, 0xf2f2f2); }
+      bus(b, -0.05, -0.12, 0xffc531); bus(b, 0.08, 0.34, 0xd1495b); b.box(0, 0.02, -0.4, 0.7, 0.25, 0.12, 0xf4ede0);
+    }
+  };
+  function bus(b, x, z, c) { b.box(x, 0.06, z, 0.46, 0.17, 0.15, c, 0xffffff); b.windows(x, 0.12, z, 0.46, 0.1, 0.15, 6, 1, 1, 0x2d4058, 0.8, 0.8); b.box(x - 0.14, 0.025, z, 0.07, 0.06, 0.16, 0x222222); b.box(x + 0.14, 0.025, z, 0.07, 0.06, 0.16, 0x222222); }
+
+  function isRoad(i) { return i >= 0 && i < N * N && G.t[i].k === "road"; }
+  function facing(x, y) { if (y < N - 1 && isRoad((y + 1) * N + x)) { return 0; } if (x < N - 1 && isRoad(y * N + x + 1)) { return 1; } if (y > 0 && isRoad((y - 1) * N + x)) { return 2; } if (x > 0 && isRoad(y * N + x - 1)) { return 3; } return 0; }
+  function drawTile(b, x, y) {
+    var i = y * N + x, t = G.t[i], cx = x + 0.5, cz = y + 0.5, r, n, e, s, w;
+    if (t.k !== "water" && !t.bridge) { b.at(cx, cz).box(0, -0.4, 0, 1, 0.4, 1, PAL.bank, (x + y) % 2 ? PAL.grass : PAL.grass2); }
+    if (t.k === "road") {
+      n = y > 0 && isRoad(i - N); s = y < N - 1 && isRoad(i + N); w = (x > 0 && isRoad(i - 1)) || (x === 0 && y === ENGINE.GATE.y); e = x < N - 1 && isRoad(i + 1); b.at(cx, cz);
+      if (t.bridge) { b.box(0, -0.06, 0, 1, 0.08, 1, 0xd9cdb6); b.box(0, -0.42, 0, 0.3, 0.36, 0.3, 0xbfb39c); }
+      b.box(0, 0.0, 0, 1, 0.022, 1, PAL.walk); b.box(0, 0.022, 0, 0.72, 0.004, 0.72, PAL.road);
+      if (n) { b.box(0, 0.022, -0.43, 0.72, 0.004, 0.14, PAL.road); } if (s) { b.box(0, 0.022, 0.43, 0.72, 0.004, 0.14, PAL.road); } if (w) { b.box(-0.43, 0.022, 0, 0.14, 0.004, 0.72, PAL.road); } if (e) { b.box(0.43, 0.022, 0, 0.14, 0.004, 0.72, PAL.road); }
+      if ((w || e) && !n && !s) { b.box(-0.25, 0.027, 0, 0.24, 0.002, 0.03, PAL.dash); b.box(0.25, 0.027, 0, 0.24, 0.002, 0.03, PAL.dash); }
+      if ((n || s) && !w && !e) { b.box(0, 0.027, -0.25, 0.03, 0.002, 0.24, PAL.dash); b.box(0, 0.027, 0.25, 0.03, 0.002, 0.24, PAL.dash); }
+      if (t.bridge) { if (!n) { b.box(0, 0.02, -0.47, 1, 0.13, 0.03, 0xffffff); } if (!s) { b.box(0, 0.02, 0.47, 1, 0.13, 0.03, 0xffffff); } if (!w) { b.box(-0.47, 0.02, 0, 0.03, 0.13, 1, 0xffffff); } if (!e) { b.box(0.47, 0.02, 0, 0.03, 0.13, 1, 0xffffff); } }
+      return;
+    }
+    if (DRAW[t.k]) { DRAW[t.k](b.at(cx, cz, facing(x, y)), t.lv, t.v); }
+    else if (t.tree) { b.at(cx, cz); b.tree(-0.18, -0.12, 1.25, t.v); if (t.v % 3) { b.tree(0.24, 0.2, 1, t.v + 1); } if (t.v % 5 === 0) { b.tree(0.2, -0.28, 0.8, t.v + 2); } }
+  }
+  function toGeo(b) {
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(b.p, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(b.n, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(b.c, 3)); return g;
+  }
+  function rebuild() {
+    var k, any = false;
+    for (k in dirty) {
+      any = true; var q = k.split("_"), cx = +q[0], cy = +q[1], b = new Buf(), x, y;
+      for (y = cy * CH; y < cy * CH + CH; y++) { for (x = cx * CH; x < cx * CH + CH; x++) { drawTile(b, x, y); } }
+      if (chunks[k]) { scene.remove(chunks[k]); chunks[k].geometry.dispose(); }
+      chunks[k] = new THREE.Mesh(toGeo(b), mat); chunks[k].castShadow = chunks[k].receiveShadow = true; scene.add(chunks[k]);
+    }
+    dirty = {}; if (!any) { return; }
+    ren.shadowMap.needsUpdate = true; roads = []; stacks = []; var m = [], i;
+    for (i = 0; i < N * N; i++) {
+      var t = G.t[i], tx = i % N, ty = Math.floor(i / N);
+      if (t.k === "road" && t.on) { roads.push(i); }
+      if (t.k === "wind") { m.push([tx + 0.5, ty + 0.5, facing(tx, ty)]); }
+      if ((t.k === "ind" && t.lv) || t.k === "coal") {
+        var bb = new Buf().at(tx + 0.5, ty + 0.5, facing(tx, ty)), p = t.k === "coal" ? bb.v(0.34, 1.12, -0.3) : bb.v(0.38, 0.78 + t.lv * 0.13, -0.38); stacks.push([p[0], p[1], p[2], t.k === "coal" ? 2 : t.lv]); if (t.k === "coal") { p = bb.v(-0.24, 0.78, -0.2); stacks.push([p[0], p[1], p[2], 2, 1]); }
+      }
+    }
+    bladeList = m;
+  }
+  var bladeList = [];
+  function touch(i) { var x = i % N, y = Math.floor(i / N), a, b; for (a = -1; a <= 1; a++) { for (b = -1; b <= 1; b++) { if (x + a >= 0 && x + a < N && y + b >= 0 && y + b < N) { dirty[Math.floor((x + a) / CH) + "_" + Math.floor((y + b) / CH)] = 1; } } } }
+  function setCity(g) { G = g; var x, y; for (x = 0; x < N / CH; x++) { for (y = 0; y < N / CH; y++) { dirty[x + "_" + y] = 1; } } carList = []; paintOverlay(); }
+
+  function init(canvas) {
+    ren = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, preserveDrawingBuffer: false });
+    ren.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2)); ren.outputEncoding = THREE.LinearEncoding;
+    ren.shadowMap.enabled = true; ren.shadowMap.type = THREE.PCFSoftShadowMap; ren.shadowMap.autoUpdate = false;
+    scene = new THREE.Scene(); scene.background = new THREE.Color(0xbfe2f0);
+    cam = new THREE.PerspectiveCamera(28, 1, 1, 200); mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+    scene.add(new THREE.HemisphereLight(0xe6f4ff, 0xb9ab8a, 0.66));
+    sun = new THREE.DirectionalLight(0xfff0d0, 0.62); sun.position.set(N / 2 - 14, 24, N / 2 + 6); sun.target.position.set(N / 2, 0, N / 2); sun.castShadow = true;
+    var s = sun.shadow; s.mapSize.set(2048, 2048); s.camera.left = -18; s.camera.right = 18; s.camera.top = 18; s.camera.bottom = -18; s.camera.near = 1; s.camera.far = 60; s.bias = -0.0006; s.normalBias = 0.02; scene.add(sun); scene.add(sun.target);
+    var b = new Buf(); b.at(N / 2, N / 2); b.box(0, -1.5, 0, N, 1.1, N, PAL.earth, 0x4c91ad); b.box(0, -1.9, 0, N + 0.5, 0.4, N + 0.5, 0xffffff); var base = new THREE.Mesh(toGeo(b), mat); scene.add(base);
+    var wg = new THREE.PlaneGeometry(9, N, 14, 34); wg.rotateX(-Math.PI / 2); water = new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: 0x4fb3d4, flatShading: true, shininess: 60, specular: 0x99ccdd, transparent: true, opacity: 0.88 })); water.position.set(18.5, -0.14, N / 2); scene.add(water);
+    var cb = new Buf(); cb.at(0, 0); cb.box(0, 0.03, 0, 0.12, 0.06, 0.24, 0xffffff); cb.box(0, 0.085, -0.01, 0.1, 0.05, 0.13, 0x9fb4c8);
+    cars = new THREE.InstancedMesh(toGeo(cb), new THREE.MeshLambertMaterial({ color: 0xffffff }), 90); cars.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(270).fill(1), 3); cars.count = 0; cars.frustumCulled = false; scene.add(cars);
+    puffs = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.12, 0), new THREE.MeshLambertMaterial({ transparent: true, opacity: 0.62, depthWrite: false }), 160); puffs.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(480).fill(1), 3); puffs.count = 0; puffs.frustumCulled = false; scene.add(puffs);
+    var bl = new Buf(), i; for (i = 0; i < 3; i++) { var a = i * 2.0944, c = Math.cos(a), d = Math.sin(a); bl.tri([-d * 0.03, c * 0.03, 0], [c * 0.6, d * 0.6, 0], [d * 0.03, -c * 0.03, 0], 0xffffff); bl.tri([d * 0.03, -c * 0.03, 0], [c * 0.6, d * 0.6, 0], [-d * 0.03, c * 0.03, 0], 0xffffff); }
+    blades = new THREE.InstancedMesh(toGeo(bl), mat, 60); blades.count = 0; blades.frustumCulled = false; scene.add(blades);
+    var og = new THREE.PlaneGeometry(0.94, 0.94); og.rotateX(-Math.PI / 2); over = new THREE.InstancedMesh(og, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.78, depthTest: false }), N * N); over.visible = false; over.renderOrder = 5; over.frustumCulled = false; scene.add(over);
+    var cg = new THREE.BoxGeometry(1, 0.1, 1); cursor = new THREE.Mesh(cg, new THREE.MeshBasicMaterial({ color: 0xffc531, transparent: true, opacity: 0.55, depthTest: false })); cursor.renderOrder = 6; cursor.visible = false; scene.add(cursor);
+    tmp = new THREE.Object3D(); tmp.rotation.order = "YXZ";
+  }
+  function thumbs() {
+    /* tool icons are photographs of the real models */
+    var out = {}, r = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }), sc = new THREE.Scene(), ca = new THREE.PerspectiveCamera(24, 1.32, 0.1, 20), k, lv = { res: 1, com: 1, ind: 2 };
+    r.setSize(164, 124); sc.add(new THREE.HemisphereLight(0xe6f4ff, 0xb9ab8a, 0.7)); var d = new THREE.DirectionalLight(0xfff0d0, 0.6); d.position.set(-2, 4, 3); sc.add(d);
+    for (k in DRAW) { var b = new Buf().at(0, 0), m, tall = k === "wind" || k === "coal" || k === "ind"; DRAW[k](b, lv[k] || 1, 13); if (k === "wind") { b.quad([0, 1.5, 0.1], [0.5, 1.75, 0.1], [0.5, 1.78, 0.1], [-0.02, 1.55, 0.1], 0xffffff); b.quad([0, 1.5, 0.1], [-0.45, 1.8, 0.1], [-0.47, 1.76, 0.1], [0, 1.45, 0.1], 0xffffff); b.quad([-0.02, 1.5, 0.1], [-0.02, 0.95, 0.1], [0.03, 0.95, 0.1], [0.03, 1.5, 0.1], 0xffffff); } m = new THREE.Mesh(toGeo(b), mat); sc.add(m); var h = k === "wind" ? 0.85 : (tall ? 0.42 : 0.24), z = k === "wind" ? 1.75 : (tall ? 1.18 : 1); ca.position.set(1.75 * z, h + 1.6 * z, 2.5 * z); ca.lookAt(0, h, 0); r.render(sc, ca); out[k] = r.domElement.toDataURL(); sc.remove(m); m.geometry.dispose(); }
+    r.dispose(); if (r.forceContextLoss) { r.forceContextLoss(); } return out;
+  }
+  function paintOverlay() {
+    if (!over) { return; } over.visible = !!overKind; if (!overKind || !G || !G.m) { return; }
+    var i, c = new THREE.Color(), v, a = new THREE.Color(0xb3261e), b = new THREE.Color(0xfff3c4), d = new THREE.Color(0x13733f);
+    for (i = 0; i < N * N; i++) {
+      tmp.position.set(i % N + 0.5, 0.05, Math.floor(i / N) + 0.5); tmp.rotation.set(0, 0, 0); tmp.scale.setScalar(G.t[i].k === "water" ? 0.0001 : 1); tmp.updateMatrix(); over.setMatrixAt(i, tmp.matrix);
+      if (overKind === "land") { v = G.m.land[i]; if (v < 0.5) { c.copy(a).lerp(b, Math.max(0, v / 0.5)); } else { c.copy(b).lerp(d, Math.min(1, (v - 0.5) / 0.4)); } } else { v = Math.min(1, G.m.smoke[i] * 1.6); c.copy(b).lerp(new THREE.Color(0x3a2a3d), v); }
+      over.setColorAt(i, c);
+    }
+    over.instanceMatrix.needsUpdate = true; over.instanceColor.needsUpdate = true; tmp.scale.setScalar(1);
+  }
+  var CARC = [0xffffff, 0xd1495b, 0x2c7fb8, 0xffc531, 0x3c4454, 0x2a9d8f];
+  function moveCars(dt, want) {
+    var i, c, col = new THREE.Color(), jam = G.m ? Math.max(0.25, 1 - Math.max(0, G.m.ratio - 0.7) * 0.9) : 1;
+    want = roads.length < 3 ? 0 : Math.min(90, want);
+    while (carList.length < want) { c = roads[Math.floor(Math.random() * roads.length)]; carList.push({ a: c, b: c, p: -1, t: 1, c: Math.floor(Math.random() * 6), s: 0.8 + Math.random() * 0.5 }); }
+    carList.length = Math.min(carList.length, want);
+    for (i = 0; i < carList.length; i++) {
+      c = carList[i]; c.t += dt * 1.15 * c.s * jam;
+      if (c.t >= 1) { var o = ENGINE.nbr(c.b).filter(function (q) { return isRoad(q) && q !== c.a; }); c.p = c.a; if (!o.length) { o = isRoad(c.a) && c.a !== c.b ? [c.a] : ENGINE.nbr(c.b).filter(isRoad); } if (!o.length) { carList.splice(i, 1); i--; continue; } c.a = c.b; c.b = o[Math.floor(Math.random() * o.length)]; c.t = c.t % 1; }
+      var ax = c.a % N, ay = Math.floor(c.a / N), bx = c.b % N, by = Math.floor(c.b / N), dx = bx - ax, dy = by - ay;
+      tmp.position.set(ax + 0.5 + dx * c.t - dy * 0.17, 0.0, ay + 0.5 + dy * c.t + dx * 0.17); tmp.rotation.set(0, Math.atan2(-dx, -dy), 0); tmp.scale.setScalar(1); tmp.updateMatrix(); cars.setMatrixAt(i, tmp.matrix); cars.setColorAt(i, col.setHex(CARC[c.c]));
+    }
+    cars.count = carList.length; cars.instanceMatrix.needsUpdate = true; if (cars.instanceColor) { cars.instanceColor.needsUpdate = true; }
+  }
+  function movePuffs(dt) {
+    var i, p, clean = G.m ? G.m.abate : 0, col = new THREE.Color(), dark = new THREE.Color(0x6e6470), white = new THREE.Color(0xffffff);
+    if (!calm) { for (i = 0; i < stacks.length && puffList.length < 160; i++) { if (Math.random() < dt * (0.55 + stacks[i][3] * 0.35) * (1 - clean * 0.8)) { puffList.push({ x: stacks[i][0], y: stacks[i][1], z: stacks[i][2], l: 0, w: stacks[i][4] ? 1 : 0, r: Math.random() }); } } }
+    for (i = 0; i < puffList.length; i++) { p = puffList[i]; p.l += dt / 3.4; if (p.l >= 1) { puffList.splice(i, 1); i--; continue; } p.y += dt * 0.42 * (1 - p.l * 0.5); p.x += dt * 0.2; p.z -= dt * 0.08; tmp.position.set(p.x, p.y, p.z); tmp.rotation.set(p.r * 6, p.r * 4, 0); tmp.scale.setScalar((0.5 + p.l * 1.9) * (p.l > 0.75 ? (1 - p.l) * 4 : 1)); tmp.updateMatrix(); puffs.setMatrixAt(i, tmp.matrix); puffs.setColorAt(i, col.copy(p.w ? white : dark).lerp(white, Math.min(1, p.l * 0.5 + clean * 0.4))); }
+    puffs.count = puffList.length; puffs.instanceMatrix.needsUpdate = true; if (puffs.instanceColor) { puffs.instanceColor.needsUpdate = true; } tmp.scale.setScalar(1);
+  }
+  function burst(i, col) { var k; if (calm) { return; } for (k = 0; k < 4 && puffList.length < 160; k++) { puffList.push({ x: i % N + 0.2 + Math.random() * 0.6, y: 0.1, z: Math.floor(i / N) + 0.2 + Math.random() * 0.6, l: 0.35, w: 1, r: Math.random() }); } }
+  var lastW = 0, lastH = 0;
+  function frame(dt, running) {
+    var c = ren.domElement, w = c.clientWidth, h = c.clientHeight, i, ang; if (!w || !h) { return; }
+    if (w !== lastW || h !== lastH) { ren.setSize(w, h, false); lastW = w; lastH = h; }
+    cam.aspect = w / h; cam.setViewOffset(w, h, padR / 2, padB / 2, w, h); view.az += (view.taz - view.az) * Math.min(1, dt * 7);
+    cam.position.set(view.x + Math.sin(view.az) * Math.cos(view.el) * view.d, Math.sin(view.el) * view.d, view.z + Math.cos(view.az) * Math.cos(view.el) * view.d); cam.lookAt(view.x, 0, view.z); cam.updateProjectionMatrix();
+    rebuild(); cityT += dt;
+    if (!calm) {
+      var a = water.geometry.attributes.position; for (i = 0; i < a.count; i++) { a.setY(i, Math.sin(a.getX(i) * 2.1 + cityT * 1.1) * 0.025 + Math.sin(a.getZ(i) * 1.7 + cityT * 1.4) * 0.03); } a.needsUpdate = true;
+      moveCars(running ? Math.min(dt, 0.05) * 1.3 : 0, G.m ? Math.round(G.m.trips / 4.5) : 0); movePuffs(running ? Math.min(dt, 0.05) : 0);
+    }
+    for (i = 0; i < bladeList.length && i < 60; i++) { ang = bladeList[i][2] * Math.PI / 2; tmp.position.set(bladeList[i][0] + Math.sin(ang) * 0.1, 1.5, bladeList[i][1] + Math.cos(ang) * 0.1); tmp.rotation.set(0, ang, calm || !running ? 0.3 : cityT * 1.6 + i); tmp.scale.setScalar(1); tmp.updateMatrix(); blades.setMatrixAt(i, tmp.matrix); } blades.count = Math.min(60, bladeList.length); blades.instanceMatrix.needsUpdate = true;
+    ren.render(scene, cam);
+  }
+  var ray = null;
+  function ground(px, py) {
+    if (!ray) { ray = new THREE.Raycaster(); } var c = ren.domElement.getBoundingClientRect(); ray.setFromCamera(new THREE.Vector2((px - c.left) / c.width * 2 - 1, -(py - c.top) / c.height * 2 + 1), cam);
+    var o = ray.ray.origin, d = ray.ray.direction; if (d.y > -0.01) { return null; } var k = -o.y / d.y; return { x: o.x + d.x * k, z: o.z + d.z * k };
+  }
+  function pick(px, py) { var g = ground(px, py); if (!g) { return -1; } var x = Math.floor(g.x), y = Math.floor(g.z); return x < 0 || y < 0 || x >= N || y >= N ? -1 : y * N + x; }
+  function screen(i) { var v = new THREE.Vector3(i % N + 0.5, 0, Math.floor(i / N) + 0.5).project(cam), c = ren.domElement.getBoundingClientRect(); return { x: c.left + (v.x + 1) / 2 * c.width, y: c.top + (1 - v.y) / 2 * c.height }; }
+  function showCursor(i, col) { cursor.visible = i >= 0; if (i >= 0) { cursor.position.set(i % N + 0.5, 0.05, Math.floor(i / N) + 0.5); cursor.material.color.setHex(col); } }
+  function clampView() { view.x = ENGINE.clamp(view.x, 0, N); view.z = ENGINE.clamp(view.z, 0, N); view.d = ENGINE.clamp(view.d, 9, 62); }
+  return { init: init, thumbs: thumbs, setCity: setCity, touch: touch, frame: frame, pick: pick, ground: ground, screen: screen, view: view, clampView: clampView, showCursor: showCursor, burst: burst, pad: function (r, b) { padR = r; padB = b; }, calm: function (v) { calm = v; }, overlay: function (k) { if (k !== undefined) { overKind = k; } paintOverlay(); return overKind; } };
+})();
+(function () {
+  "use strict";
+  var BUILD = "marginville-2026-12-graded1"; try { console.log("%cmarginville build: " + BUILD, "color:#0f3d9e;font-weight:bold"); } catch (e) {}
+  var E = ENGINE, N = E.N, C = CORE, KEY = "marginville.v2", $ = function (id) { return document.getElementById(id); };
+  var G = null, S = null, M = null, RUN = null, LOG = [], polSent = null, busy = false, tool = "look", tab = "plan", graph = "home", speed = 0, held = 0, clock = 0, cur = GATEI(), stroke = null, undo = null, icons = {}, open = false, sound = false, ac = null, demo = true;
+  function GATEI() { return E.GATE.y * N + 3; }
+  var TOOLS = ["look", "road", "res", "com", "ind", "coal", "wind", "park", "school", "clinic", "transit", "bulldoze"];
+  var MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  function fresh(mode) { return { mode: mode, done: [], calls: [], cards: [], ev: 0 }; }
+  function graded() { return S && S.mode === "graded"; }
+  function esc(s) { return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+  function mission() { return S.mode !== "free" && M.mi < MISSIONS.length ? MISSIONS[M.mi] : null; }
+  function unlocked(k) { return S.mode === "free" || C.unlocked(M, k); }
+
+  /* ---------- saving on this device ---------- */
+  function save() { if (demo || !G || graded()) { return; } try { localStorage.setItem(KEY, JSON.stringify({ g: C.pack(G), h: G.hist, m: M, s: S })); } catch (e) {} }
+  function load() { try { var d = JSON.parse(localStorage.getItem(KEY)); if (d && d.g && d.s && d.m) { return d; } } catch (e) {} return null; }
+
+  function beep(kind) {
+    if (!sound) { return; } try { ac = ac || new (window.AudioContext || window.webkitAudioContext)(); var seq = { build: [330], clear: [160], good: [523, 659, 784], bad: [220, 185] }[kind], i, o, g, t = ac.currentTime; for (i = 0; i < seq.length; i++) { o = ac.createOscillator(); g = ac.createGain(); o.type = "triangle"; o.frequency.value = seq[i]; g.gain.setValueAtTime(0.08, t + i * 0.09); g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.16); o.connect(g); g.connect(ac.destination); o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.18); } } catch (e) {}
+  }
+
+  /* ---------- graphs: numbered axes, a gridline at each number, guides to both axes ---------- */
+  function step10(max, n) { var r = max / n, p = Math.pow(10, Math.floor(Math.log(r) / Math.LN10)), q = r / p; return (q <= 1 ? 1 : q <= 2 ? 2 : q <= 2.5 && p >= 10 ? 2.5 : q <= 5 ? 5 : 10) * p; }
+  function draw(o) {
+    var W = 330, H = 252, L = 50, R = 17, T = 22, B = 40, sx = step10(o.xm, 5), sy = o.sy || step10(o.ym, 5), xm = Math.ceil(o.xm / sx - 0.001) * sx, ym = Math.ceil(o.ym / sy - 0.001) * sy, h = "", i, k;
+    var live = (o.dots || []).filter(function (d) { return !d.old; }), near = function (v, k, gap) { return live.some(function (d) { return Math.abs((k === "q" ? X(Math.min(xm, d.q)) - X(v) : Y(Math.min(ym, d.p)) - Y(v))) < gap; }); };
+    var X = function (v) { return L + (W - L - R) * v / xm; }, Y = function (v) { return H - B - (H - T - B) * v / ym; }, f = o.fmt || function (v) { return "$" + Math.round(v).toLocaleString("en-US"); };
+    for (i = 0; i <= xm + 1e-6; i += sx) { h += '<line x1="' + X(i) + '" x2="' + X(i) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="#d5dceb"/><text x="' + X(i) + '" y="' + (H - B + 15) + '" text-anchor="middle">' + (near(i, "q", 26) ? "" : Math.round(i).toLocaleString("en-US") + (o.xs || "")) + "</text>"; }
+    for (i = 0; i <= ym + 1e-6; i += sy) { h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(i) + '" y2="' + Y(i) + '" stroke="#d5dceb"/><text x="' + (L - 5) + '" y="' + (Y(i) + 4) + '" text-anchor="end">' + (near(i, "p", 14) ? "" : f(i)) + "</text>"; }
+    (o.areas || []).forEach(function (a) { h += '<polygon points="' + a.p.map(function (q) { return X(Math.max(0, Math.min(xm, q[0]))) + "," + Y(Math.max(0, Math.min(ym, q[1]))); }).join(" ") + '" fill="' + a.c + '" opacity="' + (a.o || 0.35) + '"/>'; });
+    (o.lines || []).forEach(function (l) {
+      var pts = [], q, v, prev = null; for (k = 0; k <= 80; k++) { q = xm * k / 80; v = l.f(q); if (v >= 0 && v <= ym) { if (prev && prev.v > ym) { var w = (ym - v) / (prev.v - v); pts.push(X(q + (prev.q - q) * w) + "," + Y(ym)); } pts.push(X(q) + "," + Y(v)); } else if (v > ym && prev && prev.v < ym && prev.v >= 0) { pts.push(X(prev.q + (q - prev.q) * (ym - prev.v) / (v - prev.v)) + "," + Y(ym)); } else if (v < 0 && prev && prev.v > 0) { pts.push(X(prev.q + (q - prev.q) * prev.v / (prev.v - v)) + "," + Y(0)); } prev = { q: q, v: v }; }
+      if (pts.length > 1) { h += '<polyline points="' + pts.join(" ") + '" fill="none" stroke="' + l.c + '" stroke-width="' + (l.old ? 2 : 3) + '"' + (l.old ? ' stroke-dasharray="3 4" opacity=".7"' : "") + "/>"; if (l.n) { var at = pts[Math.max(0, Math.min(pts.length - 1, Math.round((pts.length - 1) * (l.at === undefined ? 0.86 : l.at))))].split(","); var end = +at[0] + 5 + l.n.length * 7 > W - R; h += '<text x="' + (end ? Math.min(W - R - 2, +at[0] + 10) : +at[0] + 5) + '" text-anchor="' + (end ? "end" : "start") + '" y="' + Math.max(T + 10, +at[1] - 7) + '" style="font-weight:700;fill:' + l.c + ';paint-order:stroke;stroke:#fff;stroke-width:3px">' + l.n + "</text>"; } }
+    });
+    (o.horiz || []).forEach(function (l) { h += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + Y(l.v) + '" y2="' + Y(l.v) + '" stroke="' + l.c + '" stroke-width="2.5"/><text x="' + (W - R - 2) + '" y="' + (Y(l.v) - 5) + '" text-anchor="end" style="font-weight:700;fill:' + l.c + ';paint-order:stroke;stroke:#fff;stroke-width:3px">' + l.n + "</text>"; });
+    (o.vert || []).forEach(function (l) { if (l.v <= xm) { h += '<line x1="' + X(l.v) + '" x2="' + X(l.v) + '" y1="' + T + '" y2="' + (H - B) + '" stroke="' + l.c + '" stroke-width="2.5"/><text x="' + (X(l.v) - 5) + '" y="' + (T + 11) + '" text-anchor="end" style="font-weight:700;fill:' + l.c + ';paint-order:stroke;stroke:#fff;stroke-width:3px">' + l.n + "</text>"; } });
+    (o.dots || []).forEach(function (d) {
+      var x = X(Math.min(xm, d.q)), y = Y(Math.min(ym, d.p)), c = d.old ? "#7a869e" : "#14213d"; h += '<path d="M' + L + " " + y + "H" + x + "V" + (H - B) + '" fill="none" stroke="' + c + '" stroke-width="1.5" stroke-dasharray="5 4"/><circle cx="' + x + '" cy="' + y + '" r="' + (d.old ? 4 : 5.5) + '" fill="' + c + '" stroke="#fff" stroke-width="1.5"/>';
+      if (!d.old) { var pt = f(d.p), qt = Math.round(d.q).toLocaleString("en-US") + (o.xs || ""), pw = pt.length * 7.5 + 8, qw = qt.length * 7.5 + 8; h += '<rect x="' + (L - pw - 1) + '" y="' + (y - 9) + '" width="' + pw + '" height="18" rx="4" fill="' + c + '"/><text x="' + (L - pw / 2 - 1) + '" y="' + (y + 4.5) + '" text-anchor="middle" style="fill:#fff;font-weight:700">' + pt + '</text><rect x="' + (x - qw / 2) + '" y="' + (H - B + 2) + '" width="' + qw + '" height="18" rx="4" fill="' + c + '"/><text x="' + x + '" y="' + (H - B + 15.5) + '" text-anchor="middle" style="fill:#fff;font-weight:700">' + qt + "</text>"; }
+    });
+    return '<svg class="g" viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + esc(o.alt || "Market graph") + '">' + h + '<path d="M' + L + " " + T + "V" + (H - B) + "H" + (W - R) + '" fill="none" stroke="#14213d" stroke-width="1.5"/><text x="2" y="12" style="fill:#4d5a75">' + esc(o.yl) + '</text><text x="' + (W - R) + '" y="' + (H - 6) + '" text-anchor="end" style="fill:#4d5a75">' + esc(o.xl) + "</text></svg>";
+  }
+  var BL = "#0f3d9e", OR = "#c2410c", GN = "#13733f", RD = "#b3261e";
+  function gMarket(mk, a, old) {
+    var P = mk === "work" ? a.w : a.P, Q = mk === "work" ? a.L : a.Q, o, q0 = mk === "work" ? a.L0 : a.Q0, area = [], top = Math.max(Q, old ? (old.Q || old.L) : 0, a.qd || 0, a.ls || 0, 8);
+    o = { xm: top * 1.6, ym: { home: 1600, shop: 120, work: 6000 }[mk], sy: { home: 400, shop: 20, work: 1000 }[mk], yl: { home: "Rent per month", shop: "Price of a basket", work: "Monthly wage" }[mk], xl: { home: "Homes rented", shop: "Baskets sold a month", work: "Workers" }[mk], lines: [], dots: [], areas: area, horiz: [] };
+    o.alt = o.yl + " " + Math.round(P) + ", " + o.xl + " " + Math.round(Q);
+    if (old) { var od = Math.abs(old.pd(10) - a.pd(10)) > 1 || Math.abs(old.pd(top) - a.pd(top)) > 1, os = Math.abs(old.sup(top) - a.sup(top)) > 1; if (od) { o.lines.push({ f: old.pd, c: BL, old: 1, n: "D1", at: 0.6 }); } if (os) { o.lines.push({ f: old.sup, c: OR, old: 1, n: "S1", at: 0.8 }); } o.dots.push({ q: mk === "work" ? old.L : old.Q, p: mk === "work" ? old.w : old.P, old: 1 }); o.lines.push({ f: a.pd, c: BL, n: od ? "D2" : "Demand" }, { f: a.sup, c: OR, n: os ? "S2" : "Supply" }); }
+    else { o.lines.push({ f: a.pd, c: BL, n: "Demand" }, { f: a.sup, c: OR, n: "Supply" }); }
+    if (!old) {
+      if (a.dwl > 0.5) { q0 = mk === "shop" ? a.Qc : q0; area.push({ p: [[Q, a.pd(Q)], [q0, a.pd(q0)], [Q, a.sup(Q)]], c: RD, o: 0.4 }); }
+      if (a.tax > 0 && a.Q > 0) { area.push({ p: [[0, a.P], [a.Q, a.P], [a.Q, a.net], [0, a.net]], c: "#ffc531", o: 0.55 }); }
+      if (mk === "home" && a.binding) { o.horiz.push({ v: a.P, c: RD, n: "Rent cap" }); } if (mk === "work" && a.binding) { o.horiz.push({ v: a.w, c: RD, n: "Minimum wage" }); }
+      if (mk === "shop" && a.mono) { o.lines.push({ f: function (q) { return E.SHOP0 * (2 - 2 * q / a.B); }, c: "#7b3fa0", n: "MR", at: 0.7 }); }
+    }
+    o.dots.push({ q: Q, p: P }); return draw(o);
+  }
+  function gPower(p) { var pd = function (q) { return 80 * (1.5 - q / Math.max(p.M, 1e-6)) / 0.5; }; return draw({ xm: Math.max(p.M * 1.5, p.cap * 1.05, 20), ym: 240, sy: 40, yl: "Price of a unit", xl: "Units of power a month", alt: "Power demand", areas: [{ p: [[0, 0], [p.sold, 0], [p.sold, p.p], [0, p.p]], c: "#ffc531", o: 0.55 }], lines: [{ f: pd, c: BL, n: "Demand", at: 0.45 }], vert: p.cap ? [{ v: p.cap, c: OR, n: "Capacity" }] : [], dots: [{ q: p.sold, p: p.p }] }); }
+  function gSmoke(m) { var a = m.abate * 100; return draw({ xm: 100, ym: 80, xs: "%", yl: "Dollars per ton", xl: "Share of smoke cleaned up", alt: "Cleanup cost and harm", areas: [{ p: [[0, 0], [a, G.pol.etax], [a, 0]], c: OR, o: 0.25 }, { p: [[a, 0], [100, 0], [100, 40], [a, 40]], c: RD, o: 0.22 }], lines: [{ f: function (q) { return q * 0.8; }, c: OR, n: "Cost of the next ton", at: 0.9 }], horiz: [{ v: 40, c: RD, n: "Harm from a ton" }], dots: [{ q: a, p: G.pol.etax }] }); }
+  function gHist() {
+    var h = G.hist, W = 330, out = ""; if (h.length < 2) { return "<p>History appears after two months.</p>"; }
+    [[1, "Households", ""], [2, "Rent", "$"], [4, "Total surplus a month", "$"], [5, "Approval", ""]].forEach(function (s) { var v = h.map(function (r) { return r[s[0]]; }), a = Math.min.apply(0, v), b = Math.max.apply(0, v), d = b - a || 1; out += '<h3 style="display:flex;justify-content:space-between;margin-bottom:0"><span>' + s[1] + "</span><span>" + s[2] + v[v.length - 1].toLocaleString("en-US") + '</span></h3><svg class="g" viewBox="0 0 ' + W + ' 62" role="img" aria-label="' + s[1] + ' over time"><text x="0" y="11" style="fill:#4d5a75">' + s[2] + b.toLocaleString("en-US") + '</text><text x="0" y="59" style="fill:#4d5a75">' + s[2] + a.toLocaleString("en-US") + '</text><polyline fill="none" stroke="' + BL + '" stroke-width="3" stroke-linejoin="round" points="' + v.map(function (q, i) { return (66 + (W - 70) * i / (v.length - 1)).toFixed(1) + "," + (55 - 48 * (q - a) / d).toFixed(1); }).join(" ") + '"/></svg>'; }); return out;
+  }
+  function row(a, b, c) { return '<div class="row' + (c ? " " + c : "") + '"><span>' + a + "</span><b>" + b + "</b></div>"; }
+
+  /* ---------- panel pages ---------- */
+  var PAGES = {
+    plan: function () {
+      var m = mission(), h = "";
+      if (!m) {
+        if (S.mode !== "free") { return "<h2>The city is yours</h2><p>" + (graded() ? "You have been through all ten missions. Your city score still counts until the end of year 10, so keep improving the city." : "You finished all ten missions. Every policy stays open, so keep building.") + "</p>" + report() + advice(); }
+        return "<h2>Free build</h2><p>Every policy is open and there are no missions. The council still brings you decisions, and the news still asks for forecasts.</p>" + advice(); }
+      h = '<div class="topic">Mission ' + (M.mi + 1) + " of " + MISSIONS.length + ". " + m.topic + "</div><h2>" + m.title + "</h2><p>" + m.brief + "</p>";
+      m.goals.forEach(function (g, i) { var ok = C.goalMet(G, M, g, i); h += '<div class="goal' + (ok ? " ok" : "") + '"><i></i><span>' + g.t + '<span class="sr">' + (ok ? ", met" : ", not met") + "</span></span><b>" + g.v(G, G.m) + "</b></div>"; });
+      return h + '<div class="tip">' + m.tip + "</div>" + (m.need ? "<p style='margin-top:12px'><b>New in Policy:</b> " + m.need.charAt(0).toLowerCase() + m.need.slice(1) + ".</p>" : "") + (C.canSkip(G, M) ? "<div class='pol'><p>You have worked on this for a year. You can move on. The goal will not count, and you will still get its question.</p><button class='btn line' data-a='skip'>Move on to the next mission</button></div>" : "") + advice();
+    },
+    market: function () {
+      var m = G.m, h = '<div class="seg" role="group" aria-label="Choose a market">', L = [["home", "Homes"], ["shop", "Shops"], ["work", "Jobs"], ["power", "Power"], ["smoke", "Smoke"], ["hist", "History"]]; L.forEach(function (l) { h += '<button data-g="' + l[0] + '" aria-pressed="' + (graph === l[0]) + '">' + l[1] + "</button>"; }); h += "</div>";
+      if (graph === "home") { var a = m.home; if (!a.H) { return h + "<p>No homes have been built yet. Zone homes beside a road that reaches the highway, and make sure there is power.</p>"; }
+        h += gMarket("home", a) + "<p>" + (a.binding ? "The cap holds rent below the market level. " + Math.round(a.qd) + " households want a home and only " + Math.round(a.qs) + " are offered. The shortage is " + Math.round(a.shortage) + ". The surplus figures assume homes go to the people who value them most, so they understate the harm." : (a.net > 775 ? "Owners keep " + money(a.net) + " a month, more than the $760 it costs to provide a home, so developers want to build." : (a.net < 740 ? "Owners keep " + money(a.net) + " a month, less than the $760 it costs to provide a home, so some are leaving the market." : "Owners keep about $760 a month, just enough to cover their cost. The market is close to long-run equilibrium."))) + "</p>" + row("Rent", money(a.P)) + row("Owners keep after tax", money(a.net)) + row("Consumer surplus", money(a.cs)) + row("Producer surplus", money(a.ps)) + row("Tax revenue", money(a.rev)) + row("Deadweight loss", money(a.dwl)); }
+      else if (graph === "shop") { a = m.shop; if (!a.K) { return h + "<p>There are no shops, so residents order by mail and pay $110 a basket. Zone some shops.</p>"; }
+        h += gMarket("shop", a) + "<p>" + (a.mono ? "Grandway sells where marginal revenue (MR) meets its cost curve and charges what demand will bear. Competition would give a price of " + money(a.Pc) + "." : (a.net > 61 ? "Shops keep " + money(a.net) + " a basket. That is above their average cost of about $58, so new shops want to open." : (a.net < 54 ? "Shops keep " + money(a.net) + " a basket, below their average cost of about $58. Some will close." : "Price is close to average cost. Shops earn about zero economic profit, so few enter or leave."))) + "</p>" + row("Price of a basket", money(a.P)) + row("Shops keep after tax", money(a.net)) + row("Consumer surplus", money(a.cs)) + row("Producer surplus", money(a.ps)) + row("Tax revenue", money(a.rev)) + row("Deadweight loss", money(a.dwl)); }
+      else if (graph === "work") { a = m.work; h += gMarket("work", a) + "<p>" + (a.binding ? "The minimum wage is above the market wage. " + Math.round(a.ls) + " people want work and firms hire " + Math.round(a.ld) + "." : (m.home.Q < 1 ? "Nobody lives here yet." : (a.w > 3300 ? "Firms are competing for scarce workers, so the wage is high. More homes would bring more workers." : (a.w < 2700 ? "Workers are plentiful and the wage is low. More shops and factories would raise labor demand." : "The wage balances the workers available and the jobs on offer.")))) + "</p>" + row("Monthly wage", money(a.w)) + row("People at work", Math.round(a.L)) + row("Out of work", Math.round(a.rate * 100) + "%") + row("Profit on a unit of factory output", money(m.indProfit)) + "<p style='margin-top:10px'>This market assumes many competing employers.</p>"; }
+      else if (graph === "power") { a = m.power; h += gPower(a) + "<p>" + (!a.cap ? "There is no power yet. Nothing gets built without it." : (a.black > 0.001 ? "Demand is above capacity. " + Math.round(a.black * 100) + "% goes unserved. Add a plant or raise the price." : (a.el < 0.97 ? "Demand is inelastic here. A higher price would raise revenue." : (a.el > 1.03 ? "Demand is elastic here. A lower price would raise revenue." : "Elasticity is about 1, so revenue is at its peak.")))) + " The yellow area is revenue.</p>" + row("Price elasticity of demand", a.el > 20 ? "very high" : a.el.toFixed(2)) + row("Revenue a month", money(a.rev)) + row("Units wanted", Math.round(a.want)) + row("Capacity", a.cap); }
+      else if (graph === "smoke") { h += gSmoke(m) + "<p>Red shows harm that remains. Orange shows what cleanup costs. Together they are smallest where the two lines cross.</p>" + row("Smoke released", Math.round(m.emitted) + " tons") + row("Harm to residents", money(m.damage)) + row("Cost of cleanup", money(m.abateCost)) + row("Harm plus cleanup", money(m.damage + m.abateCost), "sum"); }
+      else { h += gHist(); }
+      return h;
+    },
+    policy: function () {
+      var p = G.pol, m = G.m, h = "<h2>Policy</h2>";
+      function sl(k, name, min, max, st, val, txt, lock, unit) { if (!unlocked(lock)) { var i, t = ""; for (i = 0; i < MISSIONS.length; i++) { if (MISSIONS[i].open === lock) { t = "Mission " + (i + 1); } } return '<div class="pol off"><div class="top"><span>' + name + "</span><span>Opens in " + t + "</span></div></div>"; } return '<div class="pol"><div class="top"><label for="p_' + k + '">' + name + '</label><span id="v_' + k + '">$' + p[k] + "</span></div><p>" + txt + '</p><input type="range" id="p_' + k + '" data-p="' + k + '" min="' + min + '" max="' + max + '" step="' + st + '" value="' + p[k] + '">' + (val || "") + "</div>"; }
+      h += sl("ptax", "Property tax per home", 0, 400, 10, "", "Paid by owners each month. Part of it shows up in rent.", "", "");
+      h += sl("power", "Power price per unit", 20, 220, 2, "", "The city owns the power company.", "power");
+      h += sl("cap", "Rent cap", 400, 1500, 10, '<label class="sw"><input type="checkbox" data-c="capOn"' + (p.capOn ? " checked" : "") + "> Enforce the cap</label>", "The most a landlord may charge. Market rent is " + money(m.home.free) + ".", "cap");
+      h += sl("stax", "Sales tax per basket", 0, 30, 1, "", "Collected from shops on every basket they sell.", "tax");
+      h += sl("etax", "Pollution tax per ton", 0, 80, 2, "", "Factories clean up whatever costs them less than the tax.", "etax");
+      h += sl("toll", "Road toll per trip", 0, 8, 1, "", "Each dollar takes about 6% of trips off the road.", "toll");
+      h += sl("min", "Minimum wage per month", 2400, 4200, 50, '<label class="sw"><input type="checkbox" data-c="minOn"' + (p.minOn ? " checked" : "") + "> Enforce the minimum</label>", "The market wage is " + money(m.work.free) + ".", "min");
+      if (G.monopoly) { h += '<div class="pol"><div class="top"><span>Grandway licence</span><span>' + Math.max(0, G.monopolyEnds - G.month) + ' months left</span></div><p>One chain runs every shop.</p><button class="btn line" data-a="endmono">End it for $20,000</button></div>'; }
+      return h + '<div id="effect">' + effect() + "</div>";
+    },
+    budget: function () {
+      var m = G.m, i = m.inc, o = m.out, h = "<h2>Budget</h2><p>Each month, rounded to the dollar.</p>";
+      h += row("Property tax", money(i.property)) + row("Power sales", money(i.power)) + row("State grant", money(i.grant)) + (i.sales ? row("Sales tax", money(i.sales)) : "") + (i.pollution ? row("Pollution tax", money(i.pollution)) : "") + (i.toll ? row("Road tolls", money(i.toll)) : "") + (i.deals ? row("Trade deal", money(i.deals)) : "") + row("Police, water and other services", money(-o.services)) + row("Upkeep of what you built", money(-o.upkeep)) + row("Coal", money(-o.fuel)) + (o.bonds ? row("Bond payments", money(-o.bonds)) : "") + row("Left over each month", money(m.net), "sum");
+      h += '<h3>Borrow</h3><p>A bond gives you $20,000 now. You repay $1,000 a month for 24 months, $24,000 in all.</p><button class="btn line" data-a="bond"' + (G.bonds.length >= 3 ? " disabled" : "") + ">Issue a bond</button><p style='margin-top:8px'>" + G.bonds.length + " of 3 bonds outstanding.</p>";
+      return h + "<h3>Total surplus, " + money(m.surplus) + "</h3>" + row("Homes: buyers, sellers, tax", money(m.home.cs + m.home.ps + m.home.rev)) + row("Shops: buyers, sellers, tax", money(m.shop.cs + m.shop.ps + m.shop.rev)) + row("Power", money(m.surplus - (m.home.cs + m.home.ps + m.home.rev) - (m.shop.cs + m.shop.ps + m.shop.rev) + m.damage + m.abateCost + m.delay + m.work.dwl)) + row("Smoke and cleanup", money(-m.damage - m.abateCost)) + row("Traffic delay", money(-m.delay)) + row("Jobs lost to the wage floor", money(-m.work.dwl));
+    },
+    report: function () { return "<h2>Mayor's report</h2>" + (graded() ? "<p>" + esc(RUN.city) + ", graded run " + RUN.attempt + ". Your moves are saved on the course server as you play.</p>" : "<p>Practice. Nothing here is graded.</p>") + report() + '<div class="acts"><button class="btn" data-a="copy">Copy report</button><button class="btn line" data-a="guide">How to play</button>' + (graded() ? "" : '<button class="btn line" data-a="leave">Leave city</button>') + '</div>'; }
+  };
+  function effect() { var m = G.m; return "<h3>What it is doing now</h3>" + row("Left over each month", money(m.net)) + row("Deadweight loss in homes and shops", money(m.home.dwl + m.shop.dwl)) + row("Total surplus", money(m.surplus)); }
+  function tally() { var f = S.calls.filter(function (c) { return c.ok; }).length, d = S.cards.filter(function (c) { return c.ok; }).length, q = S.done.filter(function (c) { return c.ok; }).length; return { f: f, d: d, q: q, met: M.met.filter(Boolean).length }; }
+  function report() {
+    var t = tally(), h = "";
+    if (S.mode !== "free") { h += row("Mission goals met", t.met + " of " + (graded() ? 10 : M.met.length)); }
+    if (graded()) { h += row("Mission questions right", t.q + " of 10"); }
+    h += row("Market forecasts right", t.f + " of " + (graded() ? 6 : S.calls.length)) + row("Best council decisions", t.d + " of " + (graded() ? 4 : S.cards.length));
+    if (graded()) { h += row("Points toward your grade so far", (t.met + t.q + t.f + t.d) + " of 30", "sum"); }
+    return h + row("City score so far", C.score(G, M).toFixed(1));
+  }
+  function reportText() { var t = tally(); return "Marginville practice report, " + dateStr() + "\nMission goals met: " + t.met + "\nMarket forecasts right: " + t.f + " of " + S.calls.length + "\nBest council decisions: " + t.d + " of " + S.cards.length + "\nHouseholds: " + Math.round(G.m.home.Q) + "\nApproval: " + Math.round(G.approval) + "\nCity score: " + C.score(G, M).toFixed(1); }
+
+  function advice() {
+    var m = G.m, c = m.count, a = [], off = 0, i, zr = 0; for (i = 0; i < G.t.length; i++) { if (E.KIND[G.t[i].k] && !G.t[i].on) { off++; } if (G.t[i].k === "res") { zr++; } }
+    if (c.road < 6) { a.push("Pick <b>Road</b> and drag from the end of the highway on the west side."); }
+    else if (!m.power.cap) { a.push("Build a <b>Coal plant</b> or <b>Wind farm</b> beside a road. Nothing gets built without power."); }
+    else if (zr < 4) { a.push("Zone <b>Homes</b> along the road. Drag to zone several tiles."); }
+    else if (c.ind + c.com < 3) { a.push("Zone <b>Factories</b> and <b>Shops</b> so residents have jobs and places to buy things."); }
+    else if (G.month === 0 && !speed) { a.push("Press <b>Play</b> to start the clock. Developers need a few months."); }
+    if (G.cash < 0) { a.push("City hall is <b>out of cash</b>. Raise the property tax or issue a bond in Budget."); }
+    else if (m.net < 0 && G.cash < -m.net * 8 && G.month > 0) { a.push("At this rate the city <b>runs out of cash</b> in about " + Math.max(1, Math.floor(G.cash / -m.net)) + " months. Raise the property tax in Policy."); }
+    if (m.power.cap && m.power.black > 0.001) { a.push("<b>Blackouts.</b> Demand for power is above capacity" + (m.power.black >= 0.12 ? ", and building has stopped" : "") + "."); }
+    if (off) { a.push("<b>" + off + (off === 1 ? " building has" : " buildings have") + " no road</b> to the highway."); }
+    if (m.home.binding) { a.push("The <b>rent cap</b> is leaving " + Math.round(m.home.shortage) + " households without a home."); }
+    if (G.month > 3 && m.home.H && m.home.net > 860 && !m.home.binding) { a.push(lots("res") ? "Rent is high. New homes are <b>on the way</b>." : "Rent is high and every home lot is built. Developers want <b>more land for homes</b>."); }
+    if (m.shop.K && m.shop.net > 70 && !G.monopoly && !lots("com")) { a.push("Shops are earning profits. There is demand for <b>more shop land</b>."); }
+    if (m.ratio > 0.9) { a.push("Roads are <b>jammed</b> at " + Math.round(m.ratio * 100) + "% of capacity."); }
+    if (m.spill > 0.25) { a.push("<b>Smoke</b> is drifting over homes and driving people away."); }
+    if (m.work.w > 3600 && m.home.Q > 30) { a.push("Firms are <b>short of workers</b>. More homes would help."); }
+    if (m.home.Q > 110 && (!c.school || !c.clinic)) { a.push("Residents are asking for a <b>" + (!c.school ? "school" : "clinic") + "</b>."); }
+    if (!a.length) { a.push(G.approval > 65 ? "Residents are happy. Keep growing." : "All quiet. Parks, a school and clean air raise approval."); }
+    advice.top = a[0]; return "<h3>Advice from the city desk</h3>" + a.slice(0, 3).map(function (x) { return "<p>" + x + "</p>"; }).join("");
+  }
+  function lots(k) { var i, n = 0; for (i = 0; i < G.t.length; i++) { if (G.t[i].k === k && G.t[i].on && !G.t[i].lv) { n++; } } return n; }
+
+
+  /* ---------- drawing the interface ---------- */
+  function dateStr() { return MON[G.month % 12] + ", year " + (Math.floor(G.month / 12) + 1) + (graded() ? " of 10" : ""); }
+  function hud() {
+    var m = G.m; $("date").textContent = dateStr(); $("cash").textContent = money(G.cash); $("cash").className = G.cash < 0 ? "bad" : ""; $("netl").textContent = "Cash, " + (m.net >= 0 ? "+" : "") + money(m.net) + " a month"; $("hh").textContent = Math.round(m.home.Q).toLocaleString("en-US"); $("rent").textContent = m.home.H ? money(m.home.P) : "none yet"; $("ss").textContent = money(m.surplus); $("app").textContent = Math.round(G.approval) + "%"; $("score").textContent = C.score(G, M).toFixed(1); $("scl").textContent = rank ? "Score, " + ordinal(rank.rank) + " of " + rank.of : "City score";
+    advice(); if ($("desk").innerHTML !== advice.top) { $("desk").innerHTML = advice.top; }
+    var w = { res: m.home.H ? m.home.net - E.LRAC_HOME : (m.power.cap ? 200 : 0), com: m.shop.K ? (G.monopoly ? 0 : (m.shop.net - E.LRAC_SHOP) * 9) : (m.home.Q > 8 ? 200 : 0), ind: m.home.Q > 8 ? m.indProfit * 12 : 0 }, k;
+    for (k in w) { var el = $("w_" + k); if (el) { el.hidden = Math.abs(w[k]) < 30 || (w[k] > 0 && lots(k) > 2); el.textContent = w[k] > 0 ? "Wanted" : "No profit"; el.className = "want" + (w[k] > 0 ? "" : " no"); } }
+  }
+  function page(keep) { var p = $("page"), a = document.activeElement; if (keep && a && a.type === "range" && p.contains(a)) { var ef = $("effect"); if (ef) { ef.innerHTML = effect(); } return; } var fid = a && p.contains(a) ? (a.id || "") : "", fs = a && p.contains(a) && !fid ? a.outerHTML.slice(0, 60) : ""; var st = p.scrollTop; p.innerHTML = PAGES[tab](); p.scrollTop = keep ? st : 0; if (fid && $(fid)) { $(fid).focus(); } else if (fs) { [].forEach.call(p.querySelectorAll("button,input"), function (b) { if (b.outerHTML.slice(0, 60) === fs) { b.focus(); } }); } }
+  function tabs() { var T = [["plan", "Plan"], ["market", "Markets"], ["policy", "Policy"], ["budget", "Budget"], ["report", "Report"]]; $("tabs").innerHTML = T.map(function (t) { return '<button role="tab" data-t="' + t[0] + '" aria-selected="' + (t[0] === tab) + '">' + t[1] + "</button>"; }).join(""); }
+  function speeds() { if ($("speed").children.length) { [].forEach.call($("speed").children, function (c) { c.setAttribute("aria-pressed", +c.getAttribute("data-s") === speed); }); return; } $("speed").innerHTML = [[0, "Pause", "II"], [1, "Play", "Play"], [2, "Fast", "2x"], [3, "Fastest", "5x"]].map(function (s) { return '<button data-s="' + s[0] + '" aria-label="' + s[1] + '" aria-pressed="' + (speed === s[0]) + '">' + s[2] + "</button>"; }).join(""); }
+  function toolbar() {
+    var sv = { look: '<svg viewBox="0 0 66 50" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M33 9v32M17 25h32M33 9l-5 5M33 9l5 5M33 41l-5-5M33 41l5-5M17 25l5-5M17 25l5 5M49 25l-5-5M49 25l-5 5"/></svg>', road: '<svg viewBox="0 0 66 50"><path d="M4 32L38 10l24 9-34 24z" fill="#565f70"/><path d="M4 32v3l24 11v-3z" fill="#9aa3ae"/><path d="M28 43v3l34-24v-3z" fill="#7d8794"/><path d="M18 36l6-4M29 28.500l6-4M40 21.500l6-4" stroke="#fff" stroke-width="2.500"/></svg>', bulldoze: '<svg viewBox="0 0 66 50"><rect x="20" y="16" width="24" height="16" rx="2" fill="#ffc531"/><path d="M28 16V7h13v9z" fill="#2c7fb8"/><path d="M12 14c5 8 5 16 0 24h-4V14z" fill="#b3261e"/><path d="M12 26h10" stroke="#14213d" stroke-width="3"/><rect x="17" y="32" width="32" height="10" rx="5" fill="#14213d"/><circle cx="24" cy="37" r="2.500" fill="#fff"/><circle cx="33" cy="37" r="2.500" fill="#fff"/><circle cx="42" cy="37" r="2.500" fill="#fff"/></svg>' };
+    $("tools").innerHTML = TOOLS.map(function (t) { var k = E.KIND[t], n = t === "look" ? "Move" : t === "bulldoze" ? "Clear" : k.name, c = t === "look" ? "Drag map" : "$" + (t === "bulldoze" ? 50 : k.cost).toLocaleString("en-US"); return '<button data-k="' + t + '" aria-pressed="' + (tool === t) + '" title="' + esc(k ? k.hint : (t === "look" ? "Drag to move the map. Tap a tile to inspect it." : "Clear a tile. You do not get your money back.")) + '">' + (sv[t] || '<img alt="" src="' + icons[t] + '">') + "<span>" + n + "</span><small>" + c + "</small>" + (/res|com|ind/.test(t) ? '<span class="want" id="w_' + t + '" hidden></span>' : "") + "</button>"; }).join("");
+  }
+  function setTool(t) { tool = t; [].forEach.call($("tools").children, function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-k") === t); }); $("world").style.cursor = t === "look" ? "grab" : "crosshair"; if (t !== "look" && E.KIND[t]) { $("desk").innerHTML = "<b>" + E.KIND[t].name + ".</b> " + E.KIND[t].hint; hintT = 4; } }
+  var hintT = 0, rank = null;
+  function ordinal(n) { var t = n % 100; return n + (t > 10 && t < 14 ? "th" : ["th", "st", "nd", "rd"][n % 10] || "th"); }
+  function setSpeed(s) { speed = s; speeds(); }
+  function all() { hud(); page(true); }
+  function layout() { var small = innerWidth <= 820; WORLD.pad(demo ? 0 : (small ? 0 : (innerWidth <= 1080 ? 326 : 356)), demo ? 0 : 60); }
+
+  /* ---------- dialogs ---------- */
+  var back = null;
+  function modal(html) { back = document.activeElement; $("modal").innerHTML = html; $("shade").hidden = false; $("modal").scrollTop = 0; $("modal").focus(); }
+  function hide() { $("shade").hidden = true; if (back && back.focus) { back.focus(); } }
+  function pause() { if ($("shade").hidden) { held = speed; } setSpeed(0); }
+  function resume() { hide(); setSpeed(held); all(); save(); }
+  function options(o, fn) { [].forEach.call($("modal").querySelectorAll(".opts button"), function (b, i) { b.onclick = function () { fn(i, b); }; }); }
+  function optHtml(o) { return '<div class="opts">' + o.map(function (t) { return "<button>" + esc(t) + "</button>"; }).join("") + "</div>"; }
+  function settle(btns, right, pick) { [].forEach.call(btns, function (b, i) { b.disabled = true; if (i === right) { b.className = "yes"; } else if (i === pick) { b.className = "no"; } }); }
+
+  /* ---------- the course server ---------- */
+  var HOST = /macronations\.com$|github\.io$/.test(location.hostname) || !!window.MV_TEST, PREVIEW = !HOST;
+  var COURSE = (/[?&]course=([0-9a-f-]{36})/i.exec(location.search) || [])[1] || "", INFO = null, sb = null;
+  var SURL = "https://rtaiivegcqqmdchpguzn.supabase.co", SKEY = "sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm", TENANT = "63385909-4712-4750-904a-63dfa80f23f0";
+  function token() { if (window.MV_TEST) { return Promise.resolve("test"); } if (!sb) { if (!window.supabase) { return Promise.resolve(null); } sb = window.supabase.createClient(SURL, SKEY); } return sb.auth.getSession().then(function (r) { return r && r.data && r.data.session ? r.data.session.access_token : null; }); }
+  function api(body) {
+    body.course_id = COURSE;
+    return token().then(function (t) {
+      if (!t) { throw { code: "SIGN_IN", message: "Please sign in to the course first." }; }
+      return fetch((window.MV_TEST ? window.MV_TEST.url : SURL + "/functions/v1/im-marginville"), { method: "POST", headers: { "Content-Type": "application/json", apikey: SKEY, Authorization: "Bearer " + t }, body: JSON.stringify(body) });
+    }).then(function (r) { return r.json().then(function (j) { if (!r.ok) { throw { code: j.code || "SERVER", message: j.error || "The server could not answer." }; } return j; }); }, function (e) { throw e && e.code ? e : { code: "NETWORK", message: "The connection to the course server was lost." }; });
+  }
+  function note(e) { if (graded()) { LOG.push(e); } return e; }
+  function flushPol() { var k; if (!graded()) { return; } for (k in C.POL) { if (G.pol[k] !== polSent[k]) { polSent[k] = G.pol[k]; note(["p", k, Number(G.pol[k])]); } } }
+  function polCopy() { polSent = {}; for (var k in C.POL) { polSent[k] = G.pol[k]; } }
+  function trouble(e, again) {
+    /* nothing is lost: the unsent moves stay in LOG until the server has them */
+    if (e.code === "OUT_OF_STEP") { reload(e.message); return; }
+    modal('<h2 id="mt">' + (e.code === "NETWORK" ? "Connection lost" : "The game has to pause") + "</h2><p>" + esc(e.message) + '</p><p>Your city is safe. Check your connection and try again.</p><div class="acts"><button class="btn" id="go">Try again</button></div>'); $("go").onclick = function () { $("go").disabled = true; again(); };
+  }
+  function reload(msg) { api({ action: "resume", run_id: RUN.id }).then(function (y) { if (y.over) { over(y); return; } var h = G ? G.hist : []; G = C.unpack(y.G); G.hist = h.filter(function (r) { return r[0] <= G.month; }); M = y.M; LOG = []; polCopy(); undo = null; busy = false; WORLD.setCity(G); hide(); held = 0; setSpeed(0); all(); if (msg) { $("desk").textContent = msg; hintT = 6; } next(y); }, function (e) { trouble(e.code === "OUT_OF_STEP" ? { code: "SERVER", message: e.message } : e, function () { reload(msg); }); }); }
+  function sync() {
+    if (busy) { return; } busy = true; setSpeed(0); flushPol(); var send = LOG; $("desk").innerHTML = "<b>Saving your city</b> on the course server."; hintT = 1.5;
+    api({ action: "sync", run_id: RUN.id, log: send }).then(function (y) { LOG = LOG.slice(send.length); busy = false; hide(); settleReply(y); }, function (e) { busy = false; trouble(e, sync); });
+  }
+  function settleReply(y) { if (y.over) { over(y); return; } M = y.M; if (y.standing) { rank = y.standing; } if (y.stamp !== C.stamp(G, M)) { reload("The city was reset to the last saved month."); return; } all(); next(y); }
+  function next(y) { if (y.event) { ask(y.event); } else if (M.wait && M.wait.k === "end") { finish(); } else { hide(); setSpeed(held); } }
+  function finish() { api({ action: "finish", run_id: RUN.id }).then(over, function (e) { trouble(e, finish); }); }
+
+  function clockText(s) { s = Math.max(0, Math.ceil(s)); return Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + s % 60; }
+  var timer = null;
+  function ask(ev) {
+    pause(); if (ev.k === "check") { ferry(ev.seed, ev.tries, function (trace) { rideSend(trace); }); return; }
+    var end = Date.now() + ev.left * 1000, sent = false, before = "";
+    if (ev.k === "forecast") { before = "<p>Rent is <b>" + money(G.m.home.P) + "</b>, a basket costs <b>" + money(G.m.shop.P) + "</b> and the wage is <b>" + money(G.m.work.w) + "</b>.</p>"; }
+    modal('<div class="qtop"><span class="topic">' + esc(ev.topic) + '</span><span id="tleft" class="tleft"></span></div><h2 id="mt">' + esc(ev.title) + (ev.k === "mission" ? (ev.met ? ": goal met" : ": moving on") : "") + "</h2>" + (ev.k === "mission" ? "<p>One question before the next mission. A right answer earns the city $10,000.</p>" : "") + '<div class="mvq">' + (ev.text ? "<p>" + esc(ev.text) + "</p>" : "") + before + "<p><b>" + esc(ev.q) + "</b></p>" + optHtml(ev.o) + '</div><div id="fb" aria-live="polite"></div>');
+    function tick() { var s = (end - Date.now()) / 1000, el = $("tleft"); if (!el || sent) { clearInterval(timer); return; } el.textContent = clockText(s) + " left"; el.className = "tleft" + (s < 20 ? " low" : ""); if (s <= 0) { send(null); } }
+    clearInterval(timer); timer = setInterval(tick, 500); tick();
+    options(ev.o, function (i) { send(i); });
+    function send(i) {
+      if (sent) { return; } sent = true; clearInterval(timer); [].forEach.call($("modal").querySelectorAll(".opts button"), function (b) { b.disabled = true; }); $("fb").innerHTML = "<p>Checking your answer.</p>"; post();
+      function post() { api({ action: "answer", run_id: RUN.id, pick: i }).then(function (y) { shown(y, i); }, function (e) { if (e.code === "OUT_OF_STEP" || e.code === "NO_EVENT") { reload(e.message); return; } $("fb").innerHTML = "<p class='verdict n'>" + esc(e.message) + "</p><button class='btn' id='go'>Send again</button>"; $("go").onclick = post; }); }
+    }
+    function shown(y, i) {
+      if (y.over) { over(y); return; } var a = y.answer, r, mk = y.effect.shock && y.effect.shock.mk, h; settle($("modal").querySelectorAll(".opts button"), a.right, a.pick === null ? -1 : a.pick); r = C.effect(G, y.effect); M = y.M; beep(a.ok ? "good" : "bad");
+      if (ev.k === "mission") { S.done.push({ topic: ev.topic, ok: a.ok }); } else if (ev.k === "forecast") { S.calls.push({ ok: a.ok }); } else { S.cards.push({ topic: a.name, ok: a.ok }); }
+      h = '<p class="verdict ' + (a.ok ? "y" : "n") + '">' + (a.late ? "Time ran out." : a.ok ? (ev.k === "council" ? "The best choice here." : "Right.") : (ev.k === "council" ? "There was a better choice." : "Not this time.")) + (y.effect.cash > 0 && ev.k !== "council" ? " " + money(y.effect.cash) + " added to city cash." : "") + "</p>" + (a.out ? "<p>" + esc(a.out) + "</p>" : "") + "<p>" + (a.name ? "<b>" + esc(a.name) + ".</b> " : "") + esc(a.why) + "</p>" + (r ? gMarket(mk, r.after, r.before) + "<p>" + movedText(mk, r) + "</p>" : "");
+      $("fb").innerHTML = h + '<button class="btn" id="go">Back to the city</button>'; $("go").onclick = function () { tab = "plan"; tabs(); $("undo").disabled = true; undo = null; if (y.stamp !== C.stamp(G, M)) { reload("The city was reset to the last saved month."); return; } all(); page(); next(y); }; $("go").focus({ preventScroll: true }); $("fb").scrollIntoView({ block: "nearest" });
+    }
+  }
+  function movedText(mk, r) { var w = mk === "work", n = PMK[mk]; return n[0] + " went from " + money(w ? r.before.w : r.before.P) + " (grey dot) to " + money(w ? r.after.w : r.after.P) + " (dark dot), and " + n[1] + " from " + Math.round(w ? r.before.L : r.before.Q) + " to " + Math.round(w ? r.after.L : r.after.Q) + ". The effect lasts about ten months."; }
+
+  /* ---------- follow the ferry: the live check that a person is steering ---------- */
+  function ferry(seed, tries, done) {
+    modal('<div class="topic">Harbor check</div><h2 id="mt">Follow the ferry</h2><p>Put your pointer or finger on the ferry and stay on it for ' + C.RIDE + ' seconds. The time starts when you touch it.</p><canvas id="sea" width="1000" height="500" aria-label="A ferry moving on the water"></canvas><p id="fmsg" aria-live="polite">' + (tries < 3 ? tries + (tries === 1 ? " try" : " tries") + " left." : "You have 3 tries.") + "</p>" + (graded() ? '<button class="btn line" id="cannot">I cannot do this check</button>' : ""));
+    var c = $("sea"), x = c.getContext("2d"), t0 = null, at = null, on = false, tr = [], stop = false, last = 0; if ($("cannot")) { $("cannot").onclick = function () { stop = true; done(null); }; }
+    function pos(e) { var b = c.getBoundingClientRect(); at = [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height * 0.5]; }
+    c.addEventListener("pointermove", pos); c.addEventListener("pointerdown", function (e) { try { c.setPointerCapture(e.pointerId); } catch (z) {} pos(e); }); c.style.touchAction = "none";
+    function dist(p) { return at ? Math.sqrt((p[0] - at[0]) * (p[0] - at[0]) + (p[1] - at[1]) * (p[1] - at[1])) : 9; }
+    function frame(now) {
+      if (stop || !c.isConnected) { return; } var t = t0 === null ? 0 : (now - t0) / 1000, p = C.ferry(seed, t), i; on = dist(p) < 0.1; if (t0 === null && dist(p) < 0.06) { t0 = now; t = 0; }
+      x.fillStyle = "#4fb3d4"; x.fillRect(0, 0, 1000, 500); x.strokeStyle = "#ffffff66"; x.lineWidth = 5; for (i = 0; i < 9; i++) { x.beginPath(); x.moveTo(60 + i * 110, 70 + (i * 137) % 380); x.lineTo(120 + i * 110, 70 + (i * 137) % 380); x.stroke(); }
+      x.save(); x.translate(p[0] * 1000, p[1] * 1000); x.fillStyle = on ? "#ffc53199" : "#ffffff55"; x.beginPath(); x.arc(0, 0, 92, 0, 7); x.fill(); x.fillStyle = "#0f3d9e"; x.beginPath(); x.moveTo(-62, 4); x.lineTo(62, 4); x.lineTo(42, 34); x.lineTo(-46, 34); x.fill(); x.fillStyle = "#fff"; x.fillRect(-40, -18, 74, 22); x.fillStyle = "#d1495b"; x.fillRect(-14, -42, 20, 24); x.restore();
+      if (t0 !== null) { x.fillStyle = "#14213d"; x.fillRect(0, 482, 1000, 18); x.fillStyle = "#ffc531"; x.fillRect(0, 482, 1000 * Math.min(1, t / C.RIDE), 18); if (now - last > 45) { last = now; tr.push([Math.round(t * 1000) / 1000, Math.round((at ? at[0] : 9) * 10000) / 10000, Math.round((at ? at[1] : 9) * 10000) / 10000]); } $("fmsg").textContent = on ? "Good. Stay with it." : "Get back on the ferry."; if (t >= C.RIDE) { stop = true; $("fmsg").textContent = "Checking."; done(tr); return; } }
+      requestAnimationFrame(frame);
+    } requestAnimationFrame(frame);
+  }
+  function rideSend(tr) { api({ action: "ride", run_id: RUN.id, trace: tr, cannot: tr === null }).then(function (y) { if (y.over) { over(y); return; } M = y.M; if (y.event && y.event.k === "check") { ferry(y.event.seed, y.event.tries, rideSend); $("fmsg").textContent = "The ferry got away. " + $("fmsg").textContent; return; } modal('<h2 id="mt">' + (y.ride.ok ? "Safely in harbor" : "Check not passed") + "</h2><p>" + (y.ride.ok ? "Thank you. On with the city." : "You can keep playing. Your instructor will look at this run before it counts.") + '</p><button class="btn" id="go">Continue</button>'); $("go").onclick = function () { hide(); if (y.stamp !== C.stamp(G, M)) { reload("The city was reset to the last saved month."); return; } all(); next(y); }; $("go").focus(); }, function (e) { trouble(e, function () { rideSend(tr); }); }); }
+
+  /* ---------- practice: the same events with other questions, kept on this device ---------- */
+  function waiting() { pause(); if (graded()) { sync(); return; } var w = M.wait; if (w.k === "mission") { pMission(w); } else if (w.k === "end") { M.wait = null; if (G.month === C.TERM) { modal('<h2 id="mt">Ten years in office</h2><p>A graded run ends here. Your city score is <b>' + C.score(G, M).toFixed(1) + "</b>. In practice you can keep building.</p>" + report() + '<div class="acts"><button class="btn" id="go">Keep building</button></div>'); $("go").onclick = resume; } else { hide(); setSpeed(held); } } else { var k = ["pf", "pc", "ck"][S.ev % 3]; S.ev += 1; if (k === "pf" && pForecast()) { return; } if (k === "ck") { pFerry(3); return; } pCouncil(); } }
+  function pEnd() { C.resolve(G, M); if (M.wait) { M.wait = null; } if (M.mi >= 0) { M.stop = Math.max(M.stop, G.month + 7); M.kind = "event"; } resume(); }
+  function pMission(w) { beep("good"); modal('<div class="topic">' + MISSIONS[w.i].topic + '</div><h2 id="mt">' + MISSIONS[w.i].title + (w.met ? ": goal met" : ": moving on") + "</h2><p>" + LEARN[w.i] + "</p><p>" + (w.met ? "$10,000 added to city cash. " : "") + "In a graded run you would answer a question about this here.</p>" + '<button class="btn" id="go">' + (w.i < 9 ? "Next mission: " + MISSIONS[w.i + 1].title : "Keep building") + "</button>"); if (w.met) { G.cash += 10000; } $("go").onclick = function () { tab = "plan"; tabs(); pEnd(); page(); }; $("go").focus(); }
+  function pFerry(n) { ferry(1 + Math.floor(Math.random() * 1e9), n, function () { modal('<h2 id="mt">That is the harbor check</h2><p>A graded run has three of these, with three tries each. They take ' + C.RIDE + ' seconds and show that a person is steering.</p><button class="btn" id="go">Back to the city</button>'); $("go").onclick = pEnd; $("go").focus(); }); }
+  function pForecast() {
+    var l = PFC.filter(function (s) { return E.shockReady(G, s); }), s; if (!l.length) { return false; } s = l[S.calls.length % l.length]; var n = PMK[s.mk], a = s.mk === "work" ? G.m.work : s.mk === "shop" ? G.m.shop : G.m.home, cap = function (t) { return t.charAt(0).toUpperCase() + t.slice(1); }, o = [n[0] + " rises and " + n[1] + " rises", n[0] + " rises and " + n[1] + " falls", n[0] + " falls and " + n[1] + " rises", n[0] + " falls and " + n[1] + " falls"];
+    modal('<div class="topic">Market forecast, practice</div><h2 id="mt">' + s.title + "</h2><p>" + s.text + " " + n[0] + " is now <b>" + money(s.mk === "work" ? a.w : a.P) + "</b>.</p><p><b>With nothing else changing, what does supply and demand predict?</b></p>" + optHtml(o) + '<div id="fb" aria-live="polite"></div>');
+    options(o, function (i) { var ok = i === s.ans, r = C.effect(G, { cash: ok ? 3000 : 0, shock: { id: s.id, mk: s.mk, mul: s.mul } }); settle($("modal").querySelectorAll(".opts button"), s.ans, i); S.calls.push({ ok: ok }); if (ok) { M.right += 1; } beep(ok ? "good" : "bad"); $("fb").innerHTML = '<p class="verdict ' + (ok ? "y" : "n") + '">' + (ok ? "Right. $3,000 added to city cash." : "Not this time.") + "</p><p>" + s.why + "</p>" + gMarket(s.mk, r.after, r.before) + "<p>" + movedText(s.mk, r) + '</p><button class="btn" id="go">Back to the city</button>'; $("go").onclick = pEnd; $("go").focus({ preventScroll: true }); $("fb").scrollIntoView({ block: "nearest" }); }); return true;
+  }
+  function pCouncil() {
+    var s = PCARDS[S.cards.length % PCARDS.length], best = s.o[0].best ? 0 : 1; modal('<div class="topic">Council decision, practice</div><h2 id="mt">' + s.title + "</h2><p>" + s.text + "</p>" + optHtml(s.o.map(function (o) { return o.t; })) + '<div id="fb" aria-live="polite"></div>');
+    options(s.o, function (i) { var ok = i === best; settle($("modal").querySelectorAll(".opts button"), best, i); C.effect(G, { cash: s.o[i].cash }); S.cards.push({ topic: s.topic, ok: ok }); if (ok) { M.right += 1; } beep(ok ? "good" : "bad"); $("fb").innerHTML = '<p class="verdict ' + (ok ? "y" : "n") + '">' + (ok ? "The best choice here." : "There was a better choice.") + "</p><p>" + s.o[i].out + "</p><p><b>" + s.topic + ".</b> " + s.why + '</p><button class="btn" id="go">Back to the city</button>'; $("go").onclick = pEnd; $("go").focus({ preventScroll: true }); $("fb").scrollIntoView({ block: "nearest" }); }); return true;
+  }
+
+  /* ---------- one month ---------- */
+  function month() {
+    if (busy || M.wait) { return; } flushPol(); note(["m"]); var ch = C.month(G, M), i; undo = null; $("undo").disabled = true; for (i = 0; i < ch.length; i++) { WORLD.touch(ch[i][0]); WORLD.burst(ch[i][0]); } if (WORLD.overlay()) { WORLD.overlay(WORLD.overlay()); }
+    all(); if (M.wait) { waiting(); } else if (graded() && G.month % 12 === 0) { held = speed; sync(); } else if (G.month % 3 === 0) { save(); }
+  }
+
+
+  /* ---------- building ---------- */
+  function build(i) {
+    if (i < 0 || tool === "look") { return ""; } if (busy || M.wait) { return "Saving"; } var t = G.t[i], was = JSON.stringify(t), c = G.cash, why = E.place(G, tool, i);
+    if (!why) { var en = note(["b", C.BUILD.indexOf(tool), i]); if (stroke) { stroke.t.push([i, was, en]); stroke.cost += c - G.cash; } WORLD.touch(i); if (tool !== "bulldoze") { WORLD.burst(i); } beep(tool === "bulldoze" ? "clear" : "build"); if (WORLD.overlay()) { WORLD.overlay(WORLD.overlay()); } } return why;
+  }
+  function endStroke() { if (stroke && stroke.t.length) { undo = stroke; $("undo").disabled = false; all(); save(); } stroke = null; }
+  function doUndo() { if (!undo || busy) { return; } for (var k = undo.t.length - 1; k >= 0; k--) { G.t[undo.t[k][0]] = JSON.parse(undo.t[k][1]); WORLD.touch(undo.t[k][0]); var at = LOG.indexOf(undo.t[k][2]); if (at >= 0) { LOG.splice(at, 1); } } G.cash += undo.cost; undo = null; $("undo").disabled = true; E.solve(G); all(); save(); }
+  function info(i, why) {
+    var t = G.t[i], m = G.m, h; if (tool !== "look") { h = "<b>" + (tool === "bulldoze" ? "Clear" : E.KIND[tool].name) + ", " + money(E.priceOf(G, tool, i)) + "</b>"; why = E.canPlace(G, tool, i); if (why) { h += '<span class="bad">' + why + "</span>"; } else if (tool !== "road" && tool !== "bulldoze" && !E.nbr(i).some(function (q) { return m.on[q]; })) { h += '<span class="bad">No road here yet</span>'; } return h; }
+    if (t.k === "water") { return "<b>River</b>Roads can cross it."; } if (!t.k) { return "<b>Open land</b>Land value " + Math.round(m.land[i] * 100) + " of 100"; }
+    h = "<b>" + E.KIND[t.k].name + (t.bridge ? " bridge" : "") + "</b>"; if (!t.on) { return h + '<span class="bad">Not connected to the highway</span>'; }
+    if (t.k === "res") { h += t.lv ? "Room for " + E.CAP.res[t.lv] + " households" : "Empty lot"; h += "<br>Land value " + Math.round(m.land[i] * 100) + " of 100"; if (t.lv === 1 && m.land[i] < 0.44 || t.lv === 2 && m.land[i] < 0.62) { h += "<br>Needs higher land value to grow"; } } else if (t.k === "com") { h += t.lv ? E.CAP.goods[t.lv] + " baskets, " + E.CAP.comJobs[t.lv] + " jobs" : "Empty lot"; } else if (t.k === "ind") { h += t.lv ? E.CAP.indJobs[t.lv] + " jobs, " + (E.CAP.ton[t.lv] * (1 - m.abate)).toFixed(1) + " tons of smoke" : "Empty lot"; } else if (t.k === "road") { h += "City roads are " + Math.round(m.ratio * 100) + "% full"; } else { h += "Costs " + money(E.KIND[t.k].upkeep) + " a month to run"; } return h;
+  }
+  function tip(i, x, y) { var h = $("hover"); if (i < 0) { h.hidden = true; WORLD.showCursor(-1); return; } var bad = tool !== "look" && E.canPlace(G, tool, i); WORLD.showCursor(i, tool === "look" ? 0xffffff : bad ? 0xb3261e : 0xffc531); h.innerHTML = info(i); h.hidden = false; var w = h.offsetWidth, hh = h.offsetHeight; h.style.left = Math.max(6, Math.min(innerWidth - w - 6, x + 18)) + "px"; h.style.top = Math.max(6, y - hh - 14) + "px"; }
+
+  /* ---------- input ---------- */
+  var ptr = {}, last = null, moved = 0, pinch = null, prevI = -1;
+  function line(a, b) { var x0 = a % N, y0 = Math.floor(a / N), x1 = b % N, y1 = Math.floor(b / N); while (x0 !== x1 || y0 !== y1) { if (Math.abs(x1 - x0) >= Math.abs(y1 - y0)) { x0 += x1 > x0 ? 1 : -1; } else { y0 += y1 > y0 ? 1 : -1; } build(y0 * N + x0); } }
+  function pan(x0, y0, x1, y1) { var a = WORLD.ground(x0, y0), b = WORLD.ground(x1, y1); if (a && b) { WORLD.view.x += a.x - b.x; WORLD.view.z += a.z - b.z; WORLD.clampView(); } }
+  function bind() {
+    var w = $("world");
+    w.addEventListener("pointerdown", function (e) { if (demo) { return; } try { w.setPointerCapture(e.pointerId); } catch (x) {} ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; var n = Object.keys(ptr).length; moved = 0; last = { x: e.clientX, y: e.clientY }; if (n === 2) { if (stroke) { undo = stroke; stroke = null; doUndo(); } var q = Object.keys(ptr).map(function (k) { return ptr[k]; }); pinch = { d: Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y), x: (q[0].x + q[1].x) / 2, y: (q[0].y + q[1].y) / 2 }; return; } if (e.button === 0 && tool !== "look") { stroke = { t: [], cost: 0 }; prevI = WORLD.pick(e.clientX, e.clientY); build(prevI); tip(prevI, e.clientX, e.clientY); } });
+    w.addEventListener("pointermove", function (e) {
+      if (demo) { return; } if (ptr[e.pointerId]) { ptr[e.pointerId] = { x: e.clientX, y: e.clientY }; }
+      if (pinch && Object.keys(ptr).length === 2) { var q = Object.keys(ptr).map(function (k) { return ptr[k]; }), d = Math.hypot(q[0].x - q[1].x, q[0].y - q[1].y), x = (q[0].x + q[1].x) / 2, y = (q[0].y + q[1].y) / 2; WORLD.view.d *= pinch.d / Math.max(20, d); pan(pinch.x, pinch.y, x, y); pinch = { d: d, x: x, y: y }; return; }
+      var i = WORLD.pick(e.clientX, e.clientY); if (ptr[e.pointerId] && stroke) { if (i >= 0 && i !== prevI) { if (prevI >= 0) { line(prevI, i); } else { build(i); } prevI = i; hud(); } } else if (ptr[e.pointerId] && last && !pinch) { moved += Math.abs(e.clientX - last.x) + Math.abs(e.clientY - last.y); pan(last.x, last.y, e.clientX, e.clientY); last = { x: e.clientX, y: e.clientY }; }
+      if (i >= 0) { cur = i; } tip(i, e.clientX, e.clientY);
+    });
+    function up(e) { delete ptr[e.pointerId]; if (!Object.keys(ptr).length) { pinch = null; last = null; } endStroke(); if (e.pointerType === "touch" && tool !== "look") { setTimeout(function () { $("hover").hidden = true; }, 900); } }
+    w.addEventListener("pointerup", up); w.addEventListener("pointercancel", up); w.addEventListener("pointerleave", function () { if (!Object.keys(ptr).length) { $("hover").hidden = true; WORLD.showCursor(-1); } }); w.addEventListener("contextmenu", function (e) { e.preventDefault(); e.stopPropagation(); });
+    w.addEventListener("wheel", function (e) { e.preventDefault(); if (demo) { return; } var a = WORLD.ground(e.clientX, e.clientY), k = Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.003), d0 = WORLD.view.d; WORLD.view.d *= k; WORLD.clampView(); k = WORLD.view.d / d0; if (a) { WORLD.view.x = a.x + (WORLD.view.x - a.x) * k; WORLD.view.z = a.z + (WORLD.view.z - a.z) * k; WORLD.clampView(); } }, { passive: false });
+    addEventListener("keydown", function (e) {
+      if (demo || !$("shade").hidden || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) { return; } var k = e.key, on = e.target === w, n = "1234567890".indexOf(k);
+      if (k === " " && !/BUTTON|A/.test(e.target.tagName)) { e.preventDefault(); setSpeed(speed ? 0 : 1); } else if (n >= 0 && !e.metaKey && !e.ctrlKey && TOOLS[n]) { setTool(TOOLS[n]); } else if (k === "q" || k === "Q") { WORLD.view.taz -= Math.PI / 4; } else if (k === "e" || k === "E") { WORLD.view.taz += Math.PI / 4; } else if (k === "Escape") { setTool("look"); $("panel").classList.remove("show"); } else if ((k === "z" || k === "Z") && (e.metaKey || e.ctrlKey)) { e.preventDefault(); doUndo(); } else if (k === "+" || k === "=") { zoom(0.85); } else if (k === "-") { zoom(1.18); }
+      else if (on && k.indexOf("Arrow") === 0) { e.preventDefault(); var x = cur % N, y = Math.floor(cur / N), a = Math.round(((WORLD.view.az % 6.2832) + 6.2832) / 1.5708) % 4, d = { ArrowUp: [0, -1], ArrowRight: [1, 0], ArrowDown: [0, 1], ArrowLeft: [-1, 0] }[k], j; for (j = 0; j < a; j++) { d = [d[1], -d[0]]; } x = E.clamp(x + d[0], 0, N - 1); y = E.clamp(y + d[1], 0, N - 1); cur = y * N + x; var s = WORLD.screen(cur); tip(cur, s.x, s.y); $("live").textContent = $("hover").textContent; }
+      else if (on && k === "Enter") { stroke = { t: [], cost: 0 }; var why = build(cur); $("live").textContent = why || "Done"; endStroke(); var p = WORLD.screen(cur); tip(cur, p.x, p.y); }
+    });
+    function zoom(k) { WORLD.view.d *= k; WORLD.clampView(); }
+    $("zi").onclick = function () { zoom(0.8); }; $("zo").onclick = function () { zoom(1.25); }; $("rl").onclick = function () { WORLD.view.taz -= Math.PI / 4; }; $("rr").onclick = function () { WORLD.view.taz += Math.PI / 4; }; $("undo").onclick = doUndo; $("undo").disabled = true;
+    $("snd").onclick = function () { sound = !sound; this.setAttribute("aria-pressed", sound); beep("build"); };
+    [].forEach.call($("side").querySelectorAll("[data-v]"), function (b) { b.onclick = function () { var v = b.getAttribute("data-v"), on = WORLD.overlay() !== v; WORLD.overlay(on ? v : ""); [].forEach.call($("side").querySelectorAll("[data-v]"), function (c) { c.setAttribute("aria-pressed", on && c === b); }); if (on) { $("desk").innerHTML = v === "land" ? "<b>Land value.</b> Green land can carry taller homes. Red land stays low." : "<b>Smoke.</b> Darker tiles get more of it. Residents bear the cost, not the factories."; hintT = 6; } }; });
+    $("speed").onclick = function (e) { var b = e.target.closest("button"); if (b) { setSpeed(+b.getAttribute("data-s")); } };
+    $("tools").onclick = function (e) { var b = e.target.closest("button"); if (b) { setTool(b.getAttribute("data-k")); } };
+    $("tabs").onclick = function (e) { var b = e.target.closest("button"); if (b) { tab = b.getAttribute("data-t"); tabs(); page(); $("tabs").querySelector("[data-t=" + tab + "]").focus(); } };
+    $("open").onclick = function () { var s = $("panel").classList.toggle("show"); this.textContent = s ? "Close plan" : "City plan"; page(); };
+    $("page").addEventListener("click", function (e) {
+      var b = e.target.closest("button"); if (!b || busy) { return; } var a = b.getAttribute("data-a"), g = b.getAttribute("data-g"); if (g) { graph = g; page(); return; }
+      if (a === "bond") { if (E.borrow(G)) { note(["bond"]); undo = null; $("undo").disabled = true; } all(); save(); } else if (a === "skip") { if (C.skip(G, M)) { note(["skip"]); setSpeed(0); held = speed; waiting(); } } else if (a === "guide") { guide(null); } else if (a === "endmono") { if (G.cash >= 20000) { G.cash -= 20000; G.monopoly = false; note(["endmono"]); undo = null; $("undo").disabled = true; E.solve(G); all(); save(); } else { b.textContent = "You need $20,000 in cash"; } }
+      else if (a === "copy") { var done = function () { b.textContent = "Copied"; }, fail = function () { b.textContent = "Copying is blocked here"; }; try { navigator.clipboard.writeText(reportText()).then(done, fail); } catch (x) { fail(); } }
+      else if (a === "leave") { save(); title(); }
+    });
+    $("page").addEventListener("input", function (e) { var k = e.target.getAttribute("data-p"); if (k) { G.pol[k] = +e.target.value; $("v_" + k).textContent = "$" + (+e.target.value).toLocaleString("en-US"); E.solve(G); hud(); $("effect").innerHTML = effect(); } });
+    $("page").addEventListener("change", function (e) { var c = e.target.getAttribute("data-c"); if (c) { G.pol[c] = e.target.checked; } E.solve(G); if (c) { all(); } save(); });
+    addEventListener("resize", layout); addEventListener("pagehide", save); document.addEventListener("visibilitychange", function () { if (document.hidden) { save(); if (!demo && speed) { setSpeed(0); } } });
+    $("shade").addEventListener("keydown", function (e) { if (e.key !== "Tab") { return; } var f = $("modal").querySelectorAll("button:enabled:not([data-px-canary]),a[href],input,canvas[tabindex]"); if (!f.length) { return; } if (e.shiftKey && (document.activeElement === f[0] || document.activeElement === $("modal"))) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); } });
+  }
+
+  /* ---------- the sample city behind the title ---------- */
+  function sample() {
+    var g = E.create(4), x, y, r, P = function (k, x, y, lv) { var t = g.t[y * N + x]; g.cash = 1e7; if (t.k && t.k !== "water") { return; } E.place(g, k, y * N + x); if (lv) { g.t[y * N + x].lv = lv; } };
+    for (x = 0; x < 24; x++) { P("road", x, 12); } for (y = 3; y < 22; y++) { P("road", 5, y); P("road", 11, y); P("road", 21, y); } [4, 8, 16, 20].forEach(function (yy) { for (x = 2; x < 16; x++) { P("road", x, yy); } });
+    P("park", 12, 11); P("park", 12, 13); P("park", 8, 9); P("park", 4, 13); P("school", 10, 13); P("clinic", 6, 11); P("transit", 14, 13); P("park", 15, 17); P("park", 9, 6); P("park", 12, 7);
+    for (y = 3; y < 22; y++) { for (x = 2; x < 16; x++) { var d = Math.abs(x - 11) + Math.abs(y - 12), v = (x * 7 + y * 13) % 5; if (g.t[y * N + x].k) { continue; } if (!E.nbr(y * N + x).some(function (q) { return g.t[q].k === "road"; })) { continue; } if (d > 13 && v < 3) { continue; } P(d < 6 && v < 2 ? "com" : (v === 4 && d > 6 ? "" : "res") || "park", x, y, d < 4 ? 3 : d < 8 ? 2 + (v === 1 ? 1 : 0) : 1); } }
+    P("coal", 22, 11); P("coal", 22, 14); [4, 6, 8, 16, 18, 20].forEach(function (yy, i) { P("ind", 22, yy, 1 + i % 3); P("ind", 20, yy, 1 + (i + 1) % 3); }); P("wind", 22, 9); P("wind", 23, 13); g.approval = 70; g.A = 700; E.solve(g); return g;
+  }
+  /* ---------- the guide ---------- */
+  function pic(list) { return '<div class="pics">' + list.map(function (k) { return '<span><img alt="" src="' + icons[k[0]] + '">' + k[1] + "</span>"; }).join("") + "</div>"; }
+  function guideSteps() {
+    var D = { A: 100 }, g = E.housing(100, 90, 0, 0);
+    return [
+      ["You are the mayor", "<p>You run a riverside city for ten years. You decide what gets built and which rules apply. Residents, landlords, shops and factories then act for themselves, and prices come from supply and demand.</p><p>You do not build houses or shops yourself. You <b>zone land</b>, and developers build on it when it pays.</p>" + pic([["res", "Homes"], ["com", "Shops"], ["ind", "Factories"]])],
+      ["Your first year", "<ol><li>Pick <b>Road</b> and drag from the end of the highway on the west side.</li><li>Build one <b>Coal plant</b> beside the road. Nothing grows without power.</li><li>Zone about six <b>Homes</b>, two <b>Shops</b> and three <b>Factories</b> along the road. Keep factories a few tiles from homes, because they smoke.</li><li>Press <b>Play</b>. Buildings appear after a few months.</li></ol><p>Everything must touch a road that reaches the highway. <b>Undo</b> takes back your last move until the month ends.</p>" + pic([["coal", "Power first"], ["park", "Raises land value"], ["school", "Draws residents"]])],
+      ["Read the signals", "<p>A yellow <b>Wanted</b> tag on a tool means builders see a profit there. The dark strip at the bottom left tells you the most urgent problem.</p><p><b>Markets</b> shows the live graph for homes, shops, jobs, power and smoke. The dark dot is where the market is now. Follow its dashed lines to the price and the quantity.</p>" + gMarket("home", g)],
+      ["Missions", "<p>There are ten missions, one for each big idea in the course. The <b>Plan</b> tab shows the goals and a hint. Most missions open a new lever in <b>Policy</b>, such as a rent cap or a pollution tax.</p><p>When you meet the goals, you answer one question about the idea. If you are stuck for a year, a button lets you move on. You lose the point for that goal and still get the question.</p>"],
+      ["Forecasts and decisions", "<p><b>Market forecasts:</b> news breaks, and you predict what happens to price and quantity. <b>Council decisions:</b> you choose for the city and live with the result.</p><p>In a graded run each question has a 2-minute limit and one answer. You see the explanation right away. Watch your cash: if the city runs out, raise the property tax or issue a bond in <b>Budget</b>.</p>"],
+      ["Your grade", "<p>A graded run has 30 points:</p>" + row("Mission goals met", "10") + row("Mission questions", "10") + row("Market forecasts", "6") + row("Council decisions", "4") + "<p style='margin-top:12px'>You get two graded runs. The second is optional, and your grade is the <b>average</b> of the two. Anything you have not reached when year 10 ends scores zero. Practice is unlimited and never graded.</p>"],
+      ["The class competition", "<p>Your <b>city score</b> is separate from your grade:</p>" + row("Average monthly total surplus", "1 point per $1,000") + row("Each right answer or best decision", "5 points") + row("Debt at the end", "minus 1 per $1,000") + "<p style='margin-top:12px'>Everyone in your course gets the same map, so you compete on decisions. At the end of each year you see your rank. The standings show city names only. Your instructor can see who runs each city. <b>Your rank does not change your grade.</b></p>"],
+      ["Playing fair", "<p>Graded runs are for you alone. They use the same proctoring as your exams: fullscreen, and a camera check-in if your course requires it. Leaving the page is recorded, and so are automated clicks.</p><p>Three times in a run you <b>follow a ferry</b> with your pointer or finger for 7 seconds. It shows that a person is steering. If you cannot use a pointer, ask your instructor to excuse you before you start.</p><p>Set aside about an hour. If your browser closes, open the arena again and your city continues from the last save.</p>"]
+    ];
+  }
+  function guideKey() { return "marginville.guide." + (COURSE || "any"); }
+  function guideRead() { try { return !!localStorage.getItem(guideKey()); } catch (e) { return !!guide.done; } }
+  function guide(then) {
+    var st = guideSteps(), i = 0, was = speed; if (!demo) { held = speed; setSpeed(0); }
+    function show() {
+      modal('<div class="topic">How to play, ' + (i + 1) + " of " + st.length + '</div><h2 id="mt">' + st[i][0] + '</h2><div class="guide">' + st[i][1] + '</div><div class="acts"><button class="btn line" id="gb">' + (i ? "Back" : "Close") + '</button><button class="btn" id="gn">' + (i < st.length - 1 ? "Next" : then ? "Continue to the rules" : "Done") + "</button></div>");
+      $("gb").onclick = function () { if (i) { i -= 1; show(); } else { hide(); if (!demo) { setSpeed(was); } } }; $("gn").onclick = function () { if (i < st.length - 1) { i += 1; show(); return; } guide.done = 1; try { localStorage.setItem(guideKey(), "1"); } catch (e) {} hide(); if (then) { then(); } else if (!demo) { setSpeed(was); } }; $("gn").focus();
+    } show();
+  }
+
+  /* ---------- title, standings, starting a run ---------- */
+  function boardHtml(b) { if (!b || !b.length) { return "<p>No one has finished a graded run yet.</p>"; } return '<table class="board"><thead><tr><th>Rank</th><th>City</th><th>Score</th></tr></thead><tbody>' + b.map(function (r) { return "<tr" + (r.me ? ' class="me"' : "") + "><td>" + r.rank + "</td><td>" + esc(r.city) + (r.me ? " (you)" : "") + "</td><td>" + r.score.toFixed(1) + "</td></tr>"; }).join("") + "</tbody></table>"; }
+  function standings() { modal('<h2 id="mt">Class standings</h2><p>Best finished run for each student. Scores are not grades.</p>' + boardHtml(INFO.board) + '<div class="acts"><button class="btn" id="go">Close</button></div>'); $("go").onclick = hide; $("go").focus(); }
+  function over(y) {
+    busy = false; setSpeed(0); clearInterval(timer); if (window.PXProctor && PXProctor.isActive()) { PXProctor.end("submitted"); } var r = y.result, held_ = y.run.status === "held"; RUN = null; LOG = [];
+    modal('<h2 id="mt">' + (held_ ? "This run is waiting for review" : "Your term is over") + "</h2>" + (held_ ? "<p>" + y.hold.map(esc).join(" ") + " Your instructor will decide whether it counts.</p>" : "") + (r ? row("Points toward your grade", r.points + " of " + r.of, "sum") + row("Mission goals met", r.met + " of 10") + row("Mission questions", r.quiz[0] + " of 10") + row("Market forecasts", r.forecast[0] + " of 6") + row("Council decisions", r.council[0] + " of 4") + row("City score", Number(r.score).toFixed(1)) : "") + (held_ ? "" : "<h3>Class standings</h3>" + boardHtml(y.board)) + '<div class="acts"><button class="btn" id="go">Finish</button></div>'); $("go").onclick = function () { hide(); title(); }; $("go").focus();
+  }
+  function rules() {
+    var cam = { block: "Your camera must be on. The check-in is the same as for an exam.", flag: "Your camera will be used. You can still play without one, and that is noted for your instructor.", off: "No camera is used." }[INFO.camera], n = INFO.runs.length + 1, old = INFO.runs[0];
+    modal('<div class="topic">Graded run ' + n + ' of 2</div><h2 id="mt">Before you start</h2><ul class="rules"><li>I play this run myself, with no help from another person, an AI assistant or any automated tool.</li><li>The game runs in fullscreen. Leaving it is recorded.</li><li>' + cam + "</li><li>" + (n === 2 ? "My grade will be the average of both runs." : "I have two graded runs. The second is optional, and my grade is the average of the two.") + "</li></ul>" + (old ? "<p>Your city is <b>" + esc(old.city) + "</b> again.</p>" : '<h3>Choose your city\'s name</h3><p>Classmates see this name in the standings. They do not see yours.</p><div class="seg" id="cities">' + INFO.names.map(function (c, i) { return '<button aria-pressed="' + !i + '">' + esc(c) + "</button>"; }).join("") + "</div>") + '<label class="agree"><input type="checkbox" id="agree"> I understand and agree</label><p id="rmsg" class="verdict n" role="alert"></p><div class="acts"><button class="btn line" id="rb">Not now</button><button class="btn" id="rg" disabled>Start graded run ' + n + "</button></div>");
+    var city = old ? old.city : INFO.names[0]; if ($("cities")) { $("cities").onclick = function (e) { var b = e.target.closest("button"); if (b) { city = b.textContent; [].forEach.call($("cities").children, function (c) { c.setAttribute("aria-pressed", c === b); }); } }; }
+    $("agree").onchange = function () { $("rg").disabled = !this.checked; }; $("rb").onclick = hide;
+    $("rg").onclick = function () { $("rg").disabled = true; $("rmsg").textContent = ""; api({ action: "start", city: city, agreed: true, guide: true }).then(function (y) { enter(y); }, function (e) { $("rmsg").textContent = e.message; $("rg").disabled = false; }); };
+  }
+  function script(src) { return new Promise(function (ok, no) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = function () { no({ code: "SERVER", message: "The proctoring component did not load. Check your connection and try again." }); }; document.head.appendChild(s); }); }
+  function enter(y) {
+    /* proctoring first, then the city */
+    RUN = y.run; hide(); var p = window.PXProctor ? Promise.resolve() : script(window.MV_TEST ? window.MV_TEST.px : "px-proctor.js?v=px9");
+    p.then(function () {
+      return PXProctor.start({ url: SURL, anonKey: SKEY, tenantId: TENANT, examId: y.px_exam, accessToken: token, label: "graded run", cameraMode: y.camera, root: "body", questionSelector: ".mvq", optionSelector: ".opts button", canaryValue: -1,
+        onSubmit: function () { setSpeed(0); clearInterval(timer); reload(""); }, onStop: function (m) { setSpeed(0); busy = true; modal('<h2 id="mt">This run is open somewhere else</h2><p>' + esc(m || "") + '</p><button class="btn" id="go">Back to the title</button>'); $("go").onclick = function () { busy = false; RUN = null; hide(); title(); }; } });
+    }).then(function () { document.body.classList.add("proctored"); return api({ action: "resume", run_id: RUN.id }); }).then(function (z) {
+      if (z.over) { over(z); return; } G = C.unpack(z.G); M = z.M; S = fresh("graded"); (z.results || []).forEach(function (r) { (r.k === "mission" ? S.done : r.k === "forecast" ? S.calls : S.cards).push({ ok: r.ok, topic: r.k === "mission" ? MISSIONS[r.id].topic : "Council decision" }); }); LOG = []; polCopy(); rank = null; play(); next(z);
+    }).then(null, function (e) { modal('<h2 id="mt">The run could not open</h2><p>' + esc((e && e.message) || "Something went wrong.") + '</p><p>Your run is saved. You can continue it from the title page.</p><button class="btn" id="go">Back to the title</button>'); $("go").onclick = function () { if (window.PXProctor && PXProctor.isActive()) { PXProctor.end("abandoned"); } hide(); title(); }; });
+  }
+  function title() {
+    demo = true; setSpeed(0); document.body.classList.remove("playing", "proctored"); $("hover").hidden = true; WORLD.showCursor(-1); WORLD.overlay(""); G = sample(); M = C.begin(); M.mi = 10; S = fresh("free"); RUN = null; rank = null; WORLD.setCity(G); var small = innerWidth < 820; WORLD.view.x = small ? 10 : 9; WORLD.view.z = 13; WORLD.view.d = small ? 46 : 36; WORLD.view.az = WORLD.view.taz = 0.62; layout(); menu();
+    if (PREVIEW) { say("This is a preview. Practice works here. Graded runs and standings open inside the course."); return; }
+    if (!COURSE) { INFO = null; say("Open Marginville from the Arenas page of your course."); return; }
+    say("Checking your course."); api({ action: "status" }).then(function (y) { INFO = y; menu(); }, function (e) { INFO = null; menu(); say(e.message); });
+  }
+  function say(t) { $("tmsg").textContent = t; }
+  function menu() {
+    var h = "", d = load(), act = null, used = 0, ok = PREVIEW || !!INFO; if (INFO) { INFO.runs.forEach(function (r) { used += 1; if (r.status === "active") { act = r; } }); }
+    if (INFO && INFO.can_play) {
+      if (INFO.window === "early") { say("Graded runs open " + new Date(INFO.opens).toLocaleString() + ". Practice is open now."); } else if (INFO.window === "closed") { say("Graded runs have closed. Practice stays open."); }
+      else if (act) { h += '<button class="btn" data-m="cont">Continue graded run ' + act.attempt + "</button>"; say(act.city + ", month " + act.month + " of 120." + (INFO.closes ? " Closes " + new Date(INFO.closes).toLocaleString() + "." : "")); }
+      else if (used < 2) { h += '<button class="btn" data-m="graded">Start graded run ' + (used + 1) + " of 2</button>"; say(guideRead() ? (used ? "Your second run is optional. Your grade is the average of both." : "Practice first if you like. It is never graded.") : "The guide opens first. It takes about three minutes."); }
+      else { say("You have used both graded runs. Your grade is their average."); }
+    } else if (INFO) { say("You are viewing this as an instructor. Practice shows what students see, without the graded questions."); }
+    if (ok) { if (d) { h += '<button class="btn line" data-m="pcont">Continue practice city</button>'; } h += '<button class="btn line" data-m="practice">' + (d ? "New practice" : "Practice") + '</button><button class="btn line" data-m="free">Free build</button><button class="btn line" data-m="guide">How to play</button>'; }
+    if (INFO) { h += '<button class="btn line" data-m="board">Class standings</button>'; } if (!PREVIEW) { h += '<a class="btn line" href="index.html">Back to the course</a>'; } $("starts").innerHTML = h;
+    $("starts").onclick = function (e) { var b = e.target.closest("[data-m]"); if (!b) { return; } var m = b.getAttribute("data-m"); if (m === "guide") { guide(null); } else if (m === "board") { standings(); } else if (m === "graded") { if (guideRead()) { rules(); } else { guide(rules); } } else if (m === "cont") { b.disabled = true; api({ action: "resume", peek: true, run_id: act.id }).then(function (y) { if (y.over) { over(y); } else { enter(y); } }, function (x) { say(x.message); b.disabled = false; }); } else if ((m === "practice" || m === "free") && d && !b.getAttribute("data-sure")) { b.setAttribute("data-sure", 1); b.textContent = "Replace your practice city?"; } else { startLocal(m, d); } };
+  }
+  function startLocal(m, d) {
+    if (m === "pcont") { G = C.unpack(d.g); G.hist = d.h || []; M = d.m; S = d.s; } else { G = E.create(1 + Math.floor(Math.random() * 1e6)); S = fresh(m); M = C.begin(); M.stop = 8; M.kind = "event"; if (m === "free") { M.mi = 10; } } RUN = null; play(m === "pcont");
+    if (m === "practice" && !guideRead()) { guide(null); }
+  }
+  function play(cont) {
+    demo = false; busy = false; document.body.classList.add("playing"); WORLD.setCity(G); var small = innerWidth <= 820; WORLD.view.x = small ? 5 : 6.5; WORLD.view.z = 11.5; WORLD.view.d = small ? 32 : 27; WORLD.view.az = WORLD.view.taz = 0.62; tab = "plan"; undo = null; $("undo").disabled = true; held = 0; layout(); toolbar(); tabs(); $("speed").innerHTML = ""; speeds(); setSpeed(0); setTool(cont || G.month ? "look" : "road"); hintT = 0; all(); page(); save(); $("world").focus({ preventScroll: true });
+  }
+
+
+  var prev = 0, shown = 0, slow = window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches;
+  function loop(t) {
+    requestAnimationFrame(loop); var dt = Math.min(0.1, (t - prev) / 1000 || 0); prev = t; if (demo && !slow) { WORLD.view.taz += dt * 0.02; }
+    if (!demo && speed) { clock += dt * [0, 1, 2, 5][speed]; if (clock > 2.2) { clock = 0; month(); } } if (hintT > 0) { hintT -= dt; } shown += 1; if (shown % ((window.MV_TEST && window.MV_TEST.skip) || 1) === 0 && (demo || $("shade").hidden || shown % 8 === 0)) { WORLD.frame(dt, demo || speed > 0); }
+  }
+  var hud0 = hud; hud = function () { var keep = hintT > 0 ? $("desk").innerHTML : null; hud0(); if (keep !== null) { $("desk").innerHTML = keep; } };
+  try { if (typeof THREE === "undefined") { throw new Error("library"); } WORLD.init($("world")); WORLD.calm(slow); icons = WORLD.thumbs(); }
+  catch (e) { try { console.error(e); } catch (x) {} $("starts").innerHTML = "<p><b>The 3D city could not start.</b> Check your internet connection and that hardware graphics are turned on in your browser, then reload the page.</p>"; return; }
+  bind(); title(); requestAnimationFrame(loop);
+  if (PREVIEW || window.MV_TEST) { window.MARGINVILLE = { g: function () { return G; }, s: function () { return S; }, m: function () { return M; }, month: month, start: startLocal, all: all, council: pCouncil, forecast: pForecast, ferry: function () { ferry(1234, 3, function () { hide(); }); }, guide: guide }; }
+})();
+</script>
+</body>
+</html>

@@ -579,7 +579,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-guides';
+var SA_BUILD = 'intro-micro-portal-2026-12-marginville';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -709,7 +709,8 @@ var ARENA_FILE = {
   'cost-lab':'cost-lab.html','profit-arena':'profit-arena.html',
   'monopoly-arena':'monopoly-arena.html','oligopoly-arena':'oligopoly-arena.html',
   'labor-lab':'labor-lab.html','externality-arena':'externality-arena.html',
-  'lemons-arena':'lemons-arena.html','bias-lab':'bias-lab.html'
+  'lemons-arena':'lemons-arena.html','bias-lab':'bias-lab.html',
+  'marginville':'marginville.html'
 };
 // Canonical list of graded arenas (the denominator for the arena grade component).
 // Unplayed arenas contribute 0, so partial completion earns partial credit.
@@ -726,6 +727,17 @@ var ARENA_MAX_ATTEMPTS = 2;   // only the first N attempts per arena count towar
 // Per-arena breakdown: returns [{slug, title, correct, total, pct}] for arenas
 // the student has actually played, so My Progress can show real per-arena scores
 // (e.g. "Monopoly: 92%") instead of only the diluted 12-arena aggregate.
+/* Optional arenas (im_83). Each is off unless its slug is in that course's
+   im_course.extra_arenas, so a course that never switches one on neither shows
+   it nor counts it. Marginville can be switched on only in test courses and in
+   courses created after 24 Dec 2026 (the database enforces this too). */
+var EXTRA_ARENAS = ['marginville'];
+var MV_FROM = '2026-12-25';
+function extraArenasOf(course){
+  var on=(course && course.extra_arenas) ? course.extra_arenas : [];
+  return EXTRA_ARENAS.filter(function(s){ return on.indexOf(s)>=0; });
+}
+function courseArenaSlugs(course){ return ARENA_SLUGS.concat(extraArenasOf(course)); }
 function arenaBreakdown(rows){
   rows = rows ? rows : [];
   var byArena = {};
@@ -735,8 +747,9 @@ function arenaBreakdown(rows){
     byArena[r.arena_slug].n++; if(r.is_correct){ byArena[r.arena_slug].c++; }
   });
   var out = [];
-  for(var i=0;i<ARENA_SLUGS.length;i++){
-    var slug = ARENA_SLUGS[i]; var g = byArena[slug];
+  var allSlugs = ARENA_SLUGS.concat(EXTRA_ARENAS);   // an extra arena has rows only where it was switched on
+  for(var i=0;i<allSlugs.length;i++){
+    var slug = allSlugs[i]; var g = byArena[slug];
     if(!g || g.n===0){ continue; }   // only arenas actually played
     out.push({ slug:slug, title:(ARENA_TITLE[slug]||slug), correct:g.c, total:g.n, pct:(g.n>0?g.c/g.n:0) });
   }
@@ -801,9 +814,10 @@ function computeAttendanceScore(sessions, checkins, presenceShare, enrolledAtMs)
    ungraded_arenas (im_82), e.g. arenas for chapters the course doesn't cover. */
 function gradedArenaSlugs(course){
   var ex=(course && course.ungraded_arenas && course.ungraded_arenas.length) ? course.ungraded_arenas : null;
-  if(!ex){ return ARENA_SLUGS; }
-  var out=ARENA_SLUGS.filter(function(s){ return ex.indexOf(s)<0; });
-  return out.length ? out : ARENA_SLUGS;
+  var all=courseArenaSlugs(course);
+  if(!ex){ return all; }
+  var out=all.filter(function(s){ return ex.indexOf(s)<0; });
+  return out.length ? out : all;
 }
 function computeArenaScore(rows, slugs){
   var AS = (slugs && slugs.length) ? slugs : ARENA_SLUGS;
@@ -834,7 +848,8 @@ var ARENA_TITLE = {
   'market-sandbox':'Market Sandbox','elasticity-explorer':'Elasticity Explorer','policy-lab':'Policy Lab',
   'choice-sandbox':'Choice Sandbox','cost-lab':'Cost Lab','profit-arena':'Profit Arena',
   'monopoly-arena':'Monopoly Arena','oligopoly-arena':'Oligopoly Arena','labor-lab':'Labor Market Lab',
-  'externality-arena':'Externality Arena','lemons-arena':'Lemons Market Arena','bias-lab':'Bias Lab'
+  'externality-arena':'Externality Arena','lemons-arena':'Lemons Market Arena','bias-lab':'Bias Lab',
+  'marginville':'Marginville City'
 };
 var State = { user:null, profile:null, role:'student', courses:[], currentCourseId:null, settings:null, signup:false, selfCourseId:null, payCourseId:null, hasAccess:false, currentItem:null, selectedOption:null };
 
@@ -1531,6 +1546,7 @@ function openCourseModal(courseId){
     review_quizzes:c?!!c.review_quizzes:false, review_arenas:c?!!c.review_arenas:false, review_exams:c?!!c.review_exams:false,
     wr:c?c.weight_reading:0.10, wq:c?c.weight_quizzes:0.20, wa:c?c.weight_arenas:0.15, wm:c?c.weight_midterm:0.25, wf:c?c.weight_final:0.30,
     quizCam:c?(c.quiz_camera_mode||'block'):'block', pxQuiz:isNew||(c&&c.proctor_engine==='px'), practice:c?(c.practice_enabled!==false):true,
+    mv:c?extraArenasOf(c).indexOf('marginville')>=0:false, mvOk:isNew||String(c.created_at||'')>=MV_FROM||/^test course/i.test(c.title||''),
     watt:c?(c.weight_attendance!=null?c.weight_attendance:0):0, wasg:c?(c.weight_assignments!=null?c.weight_assignments:0):0, attShare:c?(c.att_presence_share!=null?c.att_presence_share:0.7):0.7 };
   var m=document.createElement('div'); m.className='modal-bg';
   m.innerHTML='<div class="modal"><h2>'+(isNew?'New course':'Edit course')+'</h2>'+
@@ -1570,6 +1586,10 @@ function openCourseModal(courseId){
       : '')+
     '<div class="field"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="cmPractice" '+(v.practice?'checked':'')+'> Practice questions page for students</label>'+
     '<div style="font-size:11.5px;color:var(--text-subtle);margin-top:5px;">Adds an ungraded <b>Practice</b> page (50 questions per chapter, with answers and explanations) separate from the graded quizzes. None of these questions appear on graded quizzes or exams.</div></div>'+
+    (v.mvOk
+      ? '<div class="field"><label style="display:flex;align-items:center;gap:8px;"><input type="checkbox" id="cmMv" '+(v.mv?'checked':'')+'> Marginville City arena</label>'+
+        '<div style="font-size:11.5px;color:var(--text-subtle);margin-top:5px;">A city-building game with class standings. It counts as one more arena in the Arenas grade, with two proctored graded runs. It uses this course\u2019s webcam setting for graded quizzes. Review runs under Grade Written.</div></div>'
+      : '')+
     '<div class="field"><label>Grade weights — must sum to 100%</label>'+
     '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px;">'+
       wInput('cmWr','Reading',v.wr)+wInput('cmWq','Quizzes',v.wq)+wInput('cmWa','Arenas',v.wa)+wInput('cmWm','Midterm',v.wm)+wInput('cmWf','Final',v.wf)+wInput('cmWatt','Attendance',v.watt)+wInput('cmWasg','Assignments',v.wasg)+
@@ -1608,6 +1628,7 @@ function openCourseModal(courseId){
     if($('cmPay')){ payload.requires_payment=$('cmPay').checked; }
     if($('cmQuizCam')){ payload.quiz_camera_mode=$('cmQuizCam').value; }
     if($('cmPractice')){ payload.practice_enabled=$('cmPractice').checked; try{ PB.enabled={}; }catch(_e){} }
+    if($('cmMv')){ var _ex=((c&&c.extra_arenas)||[]).filter(function(s){ return s!=='marginville'; }); if($('cmMv').checked){ _ex.push('marginville'); } if($('cmMv').checked || (c&&c.extra_arenas)){ payload.extra_arenas=_ex; } }
     $('cmSave').disabled=true;
     var op;
     if(isNew){ payload.owner_id=State.user.id; op=sb.from('im_course').insert(payload); }
@@ -2366,7 +2387,8 @@ function openAccommodation(studentId, email, existing){
       for(j=0;j<CHAPTERS.length;j++){ out+='<option value="'+CHAPTERS[j].n+'">Ch '+CHAPTERS[j].n+' \u2014 '+esc(CHAPTERS[j].title)+'</option>'; }
     } else if(kind==='arena'){
       out='<option value="">Select an arena\u2026</option>';
-      for(j=0;j<ARENA_SLUGS.length;j++){ out+='<option value="'+ARENA_SLUGS[j]+'">'+esc(ARENA_SLUGS[j])+'</option>'; }
+      var _as=courseArenaSlugs(findCourse(State.teachCourseId));
+      for(j=0;j<_as.length;j++){ out+='<option value="'+_as[j]+'">'+esc(_as[j])+'</option>'; }
     } else if(kind==='assignment'){
       out='<option value="">Select an assignment\u2026</option>';
       for(j=0;j<courseAssignments.length;j++){ out+='<option value="'+courseAssignments[j].id+'">'+esc(courseAssignments[j].title)+'</option>'; }
@@ -6085,7 +6107,7 @@ function openArenaDeadlines(){
     var sv=$('adlSave'); if(sv){ sv.disabled=true; }
   }
   // every arena is graded (Market Sandbox included), so allow a window for each.
-  var GRADED_ARENAS=ARENA_SLUGS.slice();
+  var GRADED_ARENAS=courseArenaSlugs(findCourse(State.teachCourseId));
   sb.from('im_arena_deadline').select('arena_slug,opens_at,closes_at,hide_before_open').eq('course_id',State.teachCourseId).then(function(res){
     if(res && res.error){
       var m=String(res.error.message||'');
@@ -6370,9 +6392,9 @@ function gradeSections(){
     ['gradingBody',       'Written exam answers to grade', true,  loadPendingWritten],
     ['quizWrittenCard',   'Written quiz answers to grade', true,  loadPendingQuizWritten],
     ['workBrowser',       'Review student work',           false, renderWorkBrowser],
-    ['arenaAttemptsCard', 'Arena attempts',                false, renderArenaAttempts],
-    ['graderKeyCard',     'AI grading assistant',          false, renderGraderKeyCard]
-  ];
+    ['arenaAttemptsCard', 'Arena attempts',                false, renderArenaAttempts]
+  ].concat(extraArenasOf(findCourse(State.teachCourseId)).indexOf('marginville')>=0 ? [['marginvilleCard', 'Marginville runs', false, function(){ renderMarginville(); }]] : [])
+   .concat([['graderKeyCard',     'AI grading assistant',          false, renderGraderKeyCard]]);
 }
 function gSecOpen(id, dflt){
   try { var v = localStorage.getItem('imGSec.' + id); if(v === '1'){ return true; } if(v === '0'){ return false; } } catch(e){}
@@ -6430,6 +6452,58 @@ function renderGrading(host){
   }
 }
 
+
+/* Marginville: every graded run in the course, with the runs that wait for the
+   instructor first. The im-marginville function checks who is asking. */
+function mvCall(body){
+  return sb.auth.getSession().then(function(r){
+    var t=(r&&r.data&&r.data.session)?r.data.session.access_token:'';
+    return fetch(SUPABASE_URL+'/functions/v1/im-marginville',{ method:'POST', headers:{ 'Content-Type':'application/json', 'apikey':SUPABASE_ANON_KEY, 'Authorization':'Bearer '+t }, body:JSON.stringify(body) });
+  }).then(function(r){ return r.json().then(function(j){ if(!r.ok){ throw new Error(j.error||'The server could not answer.'); } return j; }); });
+}
+function renderMarginville(data){
+  var card=$('marginvilleCard'); if(!card){ return; }
+  var cid=State.teachCourseId;
+  function run(body){ body.course_id=cid; mvCall(body).then(renderMarginville, function(e){ alert(e.message); }); }
+  if(!data || !data.runs){
+    card.innerHTML=loadingCard();
+    mvCall({ action:'class', course_id:cid }).then(renderMarginville, function(e){ card.innerHTML='<div class="card empty">Could not load the runs: '+esc(e.message)+'</div>'; });
+    return;
+  }
+  var nameOf={}; data.students.forEach(function(s){ nameOf[s.id]=s.name; });
+  var order={ held:0, active:1, done:2, 'void':3 }, word={ held:'waiting for you', active:'in progress', done:'counted', 'void':'voided' };
+  var runs=data.runs.slice().sort(function(a,b){ return (order[a.status]-order[b.status]) || ((b.score||0)-(a.score||0)); });
+  var waiting=runs.filter(function(r){ return r.status==='held'; }).length;
+  gSecNote('marginvilleCard', waiting>0?waiting:(runs.length+' runs'));
+  var h='<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Runs that failed a human check or were ended by the proctoring wait here and do not count until you decide. <b>Void</b> removes a run and its grade and gives the student that attempt back. Students see city names in the standings, never each other\u2019s names.</div>'+
+    '<div class="inline-actions" style="margin-bottom:10px;"><button class="btn btn-ghost btn-sm" id="mvDates">Set open and close dates</button><button class="btn btn-ghost btn-sm" id="mvReload">Refresh</button></div>';
+  if(!runs.length){ h+='<div class="card empty">No one has started a graded run yet.</div>'; }
+  else {
+    h+='<div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Student</th><th scope="col">City</th><th scope="col">Run</th><th scope="col">Status</th><th scope="col">City score</th><th scope="col">Human checks</th><th scope="col">Flags</th><th scope="col"></th></tr></thead><tbody>';
+    runs.forEach(function(r,i){
+      var ok=(r.checks||[]).filter(function(c){ return c.ok||c.excused; }).length, it=r.integrity||{};
+      h+='<tr><th scope="row" style="font-weight:500;">'+esc(nameOf[r.student_id]||r.student_id)+'</th><td>'+esc(r.city)+'</td><td>'+r.attempt+'</td>'+
+        '<td>'+(r.status==='held'?'<span class="tag rose">'+word.held+'</span>':esc(word[r.status]))+(it.hold&&it.hold.length?'<div style="font-size:11.5px;color:var(--text-muted);">'+esc(it.hold.join(' '))+'</div>':'')+(r.status==='active'?'<div style="font-size:11.5px;color:var(--text-muted);">month '+r.month+' of 120</div>':'')+'</td>'+
+        '<td>'+(r.score===null?'':esc(Number(r.score).toFixed(1)))+'</td><td>'+ok+' of '+(r.checks||[]).length+'</td><td>'+(it.violations||0)+'</td>'+
+        '<td style="white-space:nowrap;"><a class="btn btn-ghost btn-sm" target="_blank" rel="noopener" href="'+esc(pxReviewHref(cid, r.px_exam, 'Marginville, run '+r.attempt))+'">Proctoring</a> '+
+        (r.status==='held'?'<button class="btn btn-primary btn-sm" data-mvok="'+i+'">Count it</button> ':'')+(r.status!=='void'?'<button class="btn btn-ghost btn-sm" data-mvno="'+i+'">Void</button>':'')+'</td></tr>';
+    });
+    h+='</tbody></table></div>';
+  }
+  h+='<h4 style="margin:16px 0 6px;font-size:14px;">Accommodations</h4><div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">Excuse a student who cannot use a pointer from the human check, or give extra time on questions.</div>'+
+    '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;"><select id="mvStu" aria-label="Student" style="max-width:260px;">'+data.students.map(function(s,i){ return '<option value="'+i+'">'+esc(s.name)+'</option>'; }).join('')+'</select>'+
+    '<label style="display:flex;gap:6px;align-items:center;font-size:13px;"><input type="checkbox" id="mvSkip" style="width:auto;"> Excused from the human check</label>'+
+    '<label style="display:flex;gap:6px;align-items:center;font-size:13px;">Question time <select id="mvMult"><option value="1">2 minutes</option><option value="1.5">3 minutes</option><option value="2">4 minutes</option><option value="3">6 minutes</option></select></label>'+
+    '<button class="btn btn-ghost btn-sm" id="mvSave"'+(data.students.length?'':' disabled')+'>Save</button></div>';
+  card.innerHTML=h;
+  function fill(){ var s=data.students[+$('mvStu').value], x=(s&&s.excuse)||{}; $('mvSkip').checked=!!x.skip_check; $('mvMult').value=String(Number(x.time_mult)||1); }
+  fill(); $('mvStu').addEventListener('change', fill);
+  $('mvSave').addEventListener('click', function(){ run({ action:'excuse', student_id:data.students[+$('mvStu').value].id, skip_check:$('mvSkip').checked, time_mult:Number($('mvMult').value) }); });
+  $('mvDates').addEventListener('click', function(){ openArenaDeadlines(); });
+  $('mvReload').addEventListener('click', function(){ renderMarginville(); });
+  Array.prototype.forEach.call(card.querySelectorAll('[data-mvok]'), function(b){ b.addEventListener('click', function(){ run({ action:'review', run_id:runs[+b.getAttribute('data-mvok')].id, decision:'accept' }); }); });
+  Array.prototype.forEach.call(card.querySelectorAll('[data-mvno]'), function(b){ b.addEventListener('click', function(){ var r=runs[+b.getAttribute('data-mvno')]; if(window.confirm('Void this run by '+(nameOf[r.student_id]||'this student')+'? Its grade is removed and the student can play that attempt again.')){ run({ action:'review', run_id:r.id, decision:'void' }); } }); });
+}
 
 /* Instructor view of ALL graded arena attempts: a per-student list of attempts
    (from im_arena_attempt_rollup, one row per student/arena/attempt), each of
@@ -6597,7 +6671,8 @@ function fillWhich(){
   } else if(t==='arena'){
     lbl.textContent='Which arena';
     out='<option value="">Choose an arena\u2026</option>';
-    for(i=0;i<ARENA_SLUGS.length;i++){ out+='<option value="'+esc(ARENA_SLUGS[i])+'">'+esc(ARENA_SLUGS[i])+'</option>'; }
+    var _aw=courseArenaSlugs(findCourse(State.teachCourseId));
+    for(i=0;i<_aw.length;i++){ out+='<option value="'+esc(_aw[i])+'">'+esc(_aw[i])+'</option>'; }
     sel.innerHTML=out;
   } else {
     lbl.textContent='Which assignment';
@@ -8919,10 +8994,14 @@ function renderArenas() {
   var countBy = {};
   // Release schedule from im_arena_deadline (opens_at / hide_before_open).
   var schedMap = {};
+  // Optional arenas switched on for the course in view (none until we know).
+  var extraOn = (State.role==='professor' || State.role==='admin') ? extraArenasOf(findCourse(State.teachCourseId)) : [];
+  var extraCid = courseId || State.teachCourseId;
   function paint(){
     g.innerHTML = '';
     var nowMs = Date.now();
     Object.keys(ARENA_TITLE).forEach(function(slug) {
+      if (EXTRA_ARENAS.indexOf(slug) >= 0 && extraOn.indexOf(slug) < 0) { return; }
       var file = ARENA_FILE[slug];
       var sc = schedMap[slug];
       var openMs = (sc && sc.opens_at) ? new Date(sc.opens_at).getTime() : null;
@@ -8930,7 +9009,7 @@ function renderArenas() {
       if (notOpen && sc.hide_before_open) { return; }
       var locked = arenaLocked(slug);
       var used = countBy[slug] ? countBy[slug] : 0;
-      var capped = used >= ARENA_MAX_ATTEMPTS;
+      var capped = used >= ARENA_MAX_ATTEMPTS && slug !== 'marginville';   // its page also holds practice and the standings
       var div = document.createElement('div');
       div.className = 'card launch';
       var pill;
@@ -8938,13 +9017,14 @@ function renderArenas() {
       else if (locked) { pill = '<div class="pill soon">🔒 Subscribe to unlock</div>'; }
       else if (notOpen) { pill = '<div class="pill soon">🔒 Opens ' + esc(new Date(openMs).toLocaleString([], {month:'short', day:'numeric', hour:'numeric', minute:'2-digit'})) + '</div>'; }
       else if (capped) { pill = '<div class="pill soon">Attempts used (' + used + '/' + ARENA_MAX_ATTEMPTS + ')</div>'; }
+      else if (slug === 'marginville') { pill = '<div class="pill">Open → ' + (uid ? '(' + (ARENA_MAX_ATTEMPTS - used) + ' graded left)' : '') + '</div>'; }
       else { pill = '<div class="pill">Play → ' + (uid ? '(' + (ARENA_MAX_ATTEMPTS - used) + ' left)' : '') + '</div>'; }
       div.innerHTML =
         '<div class="c-eyebrow">Arena' + (FREE_ARENAS[slug] ? ' · Free' : '') + '</div>' +
         '<div class="c-title">' + esc(ARENA_TITLE[slug]) + '</div>' +
         '<div class="c-meta mono">' + esc(slug) + '</div>' + pill;
       if (file && !locked && !capped && !notOpen) {
-        div.addEventListener('click', function() { window.open(file + (State.hasAccess ? ((file.indexOf('?')>=0?'&':'?')+'enrolled=1') : ''), '_blank'); });
+        div.addEventListener('click', function() { window.open(slug === 'marginville' ? (file + '?course=' + encodeURIComponent(extraCid)) : (file + (State.hasAccess ? ((file.indexOf('?')>=0?'&':'?')+'enrolled=1') : '')), '_blank'); });
       } else if (file && !locked && notOpen) {
         div.style.opacity = '.7'; div.style.cursor = 'default';
         div.addEventListener('click', function() { alert('The ' + ARENA_TITLE[slug] + ' arena opens ' + new Date(openMs).toLocaleString() + '.'); });
@@ -8959,6 +9039,11 @@ function renderArenas() {
       }
       g.appendChild(div);
     });
+  }
+  if (uid && courseId) {
+    sb.from('im_course').select('id,extra_arenas').eq('id', courseId).maybeSingle().then(function(r){
+      if (r && r.data) { var on = extraArenasOf(r.data); if (on.length) { extraOn = on; paint(); } }
+    }, function(){});
   }
   if (uid) {
     // Count DISTINCT graded attempts per arena, not per-case rows. im_attempt is
@@ -10464,7 +10549,7 @@ function computeWeightedGrade(callback){
   var courseId = State.payCourseId || State.selfCourseId;
   if (!uid || !courseId) { callback(null); return; }
   Promise.all([
-    sb.from('im_course').select('id,title,owner_id,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas,graded_chapter_max').eq('id', courseId).maybeSingle(),
+    sb.from('im_course').select('id,title,owner_id,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas,extra_arenas,graded_chapter_max').eq('id', courseId).maybeSingle(),
     sb.from('im_chapter_progress').select('chapter,reading_done,quiz_passed,quiz_score').eq('student_id', uid).eq('course_id', courseId),
     sb.from('im_attempt').select('arena_slug,is_correct,created_at').eq('user_id', uid).eq('course_id', courseId),
     sb.from('im_exam').select('id,kind,title,total_points,item_ids,weight,attempt_scoring,is_manual,closes_at').eq('course_id', courseId).eq('is_published', true),
@@ -11809,7 +11894,7 @@ function loadCompletion() {
    Resolves {course, comps:[[label, score0to1, weight, notTaken]], total} or null. */
 function computeCompletion(courseId, uid, opts) {
   return Promise.all([
-    sb.from('im_course').select('id,title,owner_id,is_self_study,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas').eq('id', courseId).maybeSingle(),
+    sb.from('im_course').select('id,title,owner_id,is_self_study,weight_reading,weight_quizzes,weight_arenas,weight_midterm,weight_final,weight_attendance,weight_assignments,att_presence_share,grade_scale,ungraded_arenas,extra_arenas').eq('id', courseId).maybeSingle(),
     sb.from('im_chapter_progress').select('chapter,reading_done,quiz_passed,quiz_score').eq('student_id', uid).eq('course_id', courseId),
     sb.from('im_attempt').select('arena_slug,is_correct,created_at').eq('user_id', uid).eq('course_id', courseId),
     sb.from('im_exam').select('id,kind,title,total_points,item_ids,weight,attempt_scoring,is_manual').eq('course_id', courseId).eq('is_published', true),
