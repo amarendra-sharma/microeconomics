@@ -423,6 +423,7 @@
     <div class="side-foot">
       <div class="side-user" id="sideUser">-</div>
       <div class="side-role" id="sideRole">-</div>
+      <a class="btn btn-ghost btn-sm" id="helpLink" href="student-guide.html" target="_blank" rel="noopener" onclick="return mnHelp(this);" style="display:block;width:100%;text-align:center;text-decoration:none;margin-bottom:8px;">Help guide</a>
       <button class="btn btn-ghost btn-sm" id="signOutBtn" style="width:100%;">Sign out</button>
     </div>
   </aside>
@@ -578,7 +579,7 @@
    CONFIG
    ==================================================================== */
 var SUPABASE_URL = 'https://rtaiivegcqqmdchpguzn.supabase.co';
-var SA_BUILD = 'intro-micro-portal-2026-12-ta-announce2';
+var SA_BUILD = 'intro-micro-portal-2026-12-guides';
 var SUPABASE_ANON_KEY = 'sb_publishable_KCPCMiKYQoEUgG45DVF5uA_ke-UxQKm';
 var sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 // Shared MacroNations proctoring engine. Point it at Intro Micro's existing
@@ -1528,7 +1529,7 @@ function openCourseModal(courseId){
     join_code:c?c.join_code:randomCode(), requires_payment:c?c.requires_payment:true,
     access_starts:c?(c.access_starts||''):'', access_ends:c?(c.access_ends||''):'',
     review_quizzes:c?!!c.review_quizzes:false, review_arenas:c?!!c.review_arenas:false, review_exams:c?!!c.review_exams:false,
-    wr:c?c.weight_reading:0.10, wq:c?c.weight_quizzes:0.20, wa:c?c.weight_arenas:0.15, wm:c?c.weight_midterm:0.20, wf:c?c.weight_final:0.25,
+    wr:c?c.weight_reading:0.10, wq:c?c.weight_quizzes:0.20, wa:c?c.weight_arenas:0.15, wm:c?c.weight_midterm:0.25, wf:c?c.weight_final:0.30,
     quizCam:c?(c.quiz_camera_mode||'block'):'block', pxQuiz:isNew||(c&&c.proctor_engine==='px'), practice:c?(c.practice_enabled!==false):true,
     watt:c?(c.weight_attendance!=null?c.weight_attendance:0):0, wasg:c?(c.weight_assignments!=null?c.weight_assignments:0):0, attShare:c?(c.att_presence_share!=null?c.att_presence_share:0.7):0.7 };
   var m=document.createElement('div'); m.className='modal-bg';
@@ -12022,8 +12023,8 @@ function buildCertificateHTML(o) {
   var leftName, leftRole;
   if (o.mode === 'enrolled') { leftName = o.professor; leftRole = 'COURSE INSTRUCTOR'; }
   else if (o.mode === 'selfstudy') { leftName = 'Asha'; leftRole = 'AI PROFESSOR \u00b7 MACRONATIONS'; }
-  else { leftName = 'Amarendra Sharma, Ph.D.'; leftRole = 'FOUNDER \u00b7 STRATEGYARENA'; }
-  var body = 'has completed the Introduction to Microeconomics course, demonstrating mastery of supply and demand, elasticity, market structures, welfare analysis, and the core models of microeconomic reasoning that follow from themtition, cooperation, and decision-making.';
+  else { leftName = 'Amarendra Sharma, Ph.D.'; leftRole = 'FOUNDER \u00b7 MACRONATIONS'; }
+  var body = 'has completed the Introduction to Microeconomics course, demonstrating mastery of supply and demand, elasticity, market structures, welfare analysis, and the core models of microeconomic reasoning used to analyze how people, firms and governments make decisions.';
 
   var css =
     '@page{size:A4 landscape;margin:0;}' +
@@ -12428,5 +12429,19 @@ try { console.log('%cIntro Micro build: ' + SA_BUILD + ' | tree renderer present
 </script>
 <script src="im-curriculum.js?v=ch2t2"></script>
 <script src="macronations-enhance.js?v=20261218a" defer></script>
+<script>
+/* Help guide link: staff get the instructor guide. It does not open during a proctored quiz or exam,
+   because leaving the page there is recorded. */
+function mnHelp(a){
+  try{
+    if((window.MNProctor && MNProctor.isActive && MNProctor.isActive()) || (window.PXProctor && PXProctor.isActive && PXProctor.isActive())){ a.textContent='Help opens after you submit'; return false; }
+    var s=(typeof State!=='undefined' && State) ? State : {};
+    var staff=s.role==='admin' || s.role==='professor' || s.role==='instructor' || s.isTA;
+    if(!staff && s.staff){ for(var k in s.staff){ if(Object.prototype.hasOwnProperty.call(s.staff,k)){ staff=true; break; } } }
+    a.textContent='Help guide'; a.href=staff?'instructor-guide.html':'student-guide.html';
+  }catch(e){}
+  return true;
+}
+</script>
 </body>
 </html>

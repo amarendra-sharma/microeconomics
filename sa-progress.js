@@ -773,6 +773,8 @@
     pump();
 
     _activeTracker = {
+      // What is still missing before this chapter earns reading credit (read by the textbook's button).
+      state: function () { return { chapter: chapterNum, done: done, sections: nDone(), totalSections: secs.length, secsLeft: 0 }; },
       teardown: function () {
         if (io) { io.disconnect(); }
         clearInterval(timer);
@@ -804,6 +806,8 @@
     isSignedIn: isSignedIn,
     initArena: initArena,
     trackReading: trackReading,
+    readingState: function () { return _activeTracker && _activeTracker.state ? _activeTracker.state() : null; },
+    courseId: function () { return resolveContext().then(function (c) { return c ? c.courseId : null; }); },
     _client: sb
   };
   // Back-compat: the textbook and arenas were written to call SAProgress.* and
